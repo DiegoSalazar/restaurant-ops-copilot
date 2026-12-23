@@ -44,6 +44,9 @@ export const config = {
   groupingConcurrency: number('GROUPING_CONCURRENCY', 8),
   groupingPerRestaurant: number('GROUPING_PER_RESTAURANT', 4),
 
+  /** The dashboard says so when a job has been ready to run for longer than this. */
+  behindAfterSeconds: 10,
+
   /** Makes processing states visible when the fake AI is used. */
   fakeAiDelayMs: number('FAKE_AI_DELAY_MS', 1200),
 }

@@ -1,4 +1,4 @@
-import { maxAttempts } from '@/config'
+import { config, maxAttempts } from '@/config'
 import { customerText, eventDetail, type EventType, type OpsEvent } from '@/core/events'
 import { buildFacts, buildUnknowns, plainIssue, plainSummary } from '@/core/facts'
 import type { Priority } from '@/core/priority'
@@ -6,6 +6,7 @@ import { PROBLEMS, type Problem } from '@/core/problems'
 import { processingState, type AnalysisStatus, type Processing } from '@/core/status'
 import { pool, transaction, type Client } from './db'
 import { loadEvidence } from './grouping'
+import { QUEUES } from './queue'
 import { getAiFailure, type AiFailure } from './simulator'
 
 /** Read-only queries that shape data for the dashboard. The types are shared with the browser. */
@@ -37,11 +38,16 @@ export type IncomingEvent = {
   status: 'accepted' | 'processing' | 'ready' | 'failed'
 }
 
+/** How many jobs could run now but haven't started, and how long the oldest has waited. */
+export type Backlog = { waiting: number; oldestSeconds: number }
+
 export type DashboardView = {
   open: FindingSummary[]
   resolved: FindingSummary[]
   /** Events that haven't joined a finding yet. */
   incoming: IncomingEvent[]
+  /** Set only when processing is behind. */
+  backlog: Backlog | null
   aiFailure: AiFailure | null
 }
 
@@ -179,9 +185,23 @@ export async function getDashboard(restaurantId: string): Promise<DashboardView>
         occurredAt: row.occurred_at.toISOString(),
         status: row.status,
       })),
+      backlog: await getBacklog(client, restaurantId),
       aiFailure: await getAiFailure(client),
     }
   })
+}
+
+/** Jobs waiting on purpose, for a retry or for more events, have a later start time and don't count. */
+async function getBacklog(client: Client, restaurantId: string): Promise<Backlog | null> {
+  const { rows } = await client.query<Backlog>(
+    `select count(*)::int as waiting,
+            coalesce(extract(epoch from now() - min(start_after)), 0)::int as "oldestSeconds"
+       from pgboss.job
+      where name in ($2, $3) and group_id = $1 and state in ('created', 'retry') and start_after < now()`,
+    [restaurantId, QUEUES.group, QUEUES.analyze],
+  )
+  const backlog = rows[0]!
+  return backlog.oldestSeconds > config.behindAfterSeconds ? backlog : null
 }
 
 type AnalysisRow = {

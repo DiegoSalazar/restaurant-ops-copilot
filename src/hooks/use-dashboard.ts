@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DashboardView, FindingDetail } from '@/server/views'
 
 const RECONNECT_MS = 2000
+const REFRESH_MS = 10_000
 
 async function getJson<T>(url: string): Promise<T | null> {
   const response = await fetch(url, { cache: 'no-store' })
@@ -77,7 +78,10 @@ export function useDashboard(restaurantId: string) {
       }
     }
     connect()
+    // If the worker stops, nothing changes, so no message arrives. Only asking again reveals it.
+    const interval = setInterval(() => void refresh(), REFRESH_MS)
     return () => {
+      clearInterval(interval)
       clearTimeout(timer)
       source.close()
     }

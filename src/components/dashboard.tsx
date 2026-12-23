@@ -8,6 +8,7 @@ import { useDashboard } from '@/hooks/use-dashboard'
 import type { Restaurant } from '@/server/views'
 import { FindingList } from './finding-list'
 import { FindingPanel, type Act } from './finding-panel'
+import { plural } from './format'
 import { Simulator } from './simulator'
 
 export function Dashboard({ restaurant, restaurants }: { restaurant: Restaurant; restaurants: Restaurant[] }) {
@@ -55,6 +56,12 @@ export function Dashboard({ restaurant, restaurants }: { restaurant: Restaurant;
         </Button>
       </header>
 
+      {dashboard?.backlog && (
+        <p role="status" className="mb-4 rounded-lg border border-amber-500 p-3 text-sm text-amber-300">
+          Processing is behind: {plural(dashboard.backlog.waiting, 'update')} waiting, the oldest for{' '}
+          {plural(dashboard.backlog.oldestSeconds, 'second')}. Every event is saved, but findings may be out of date.
+        </p>
+      )}
       {dashboard?.aiFailure && (
         <p className="mb-4 rounded-lg border border-amber-500 p-3 text-sm text-amber-300">
           The simulator is making every AI summary fail ({dashboard.aiFailure}). Turn it off in the simulator.
