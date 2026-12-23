@@ -6,13 +6,33 @@ Turns a stream of restaurant events into a short, ranked list of problems, each 
 
 ## Run it
 
+You need Docker, with Docker Desktop (or the Docker daemon) running.
+
 ```sh
 docker compose up --build
 ```
 
-The app is at http://localhost:3000. If that port is taken, use `PORT=3001 docker compose up --build`.
+Wait for `[worker] ready, using fake/scripted`, then open http://localhost:3000. If that port is taken, use `PORT=3001 docker compose up --build` and open http://localhost:3001.
 
-Open the simulator and press "Assignment sample" to watch three events become one finding. The AI is a scripted stand-in for now, so its output is labeled "Simulated".
+The AI is a scripted stand-in for now, so its output is labeled "Simulated" and no API key is needed.
+
+To stop, press `Ctrl+C`. Your data is kept until you run `docker compose down -v`.
+
+## Quick scenario: three events become one finding
+
+Start with an empty database. If you have used the app before, run `docker compose down -v` first, because earlier events can join the same finding and change the counts below.
+
+1. Open the app. You should see "Mama Rosa Trattoria", the word "Live", and "Nothing needs attention right now."
+2. Click **Simulator** at the top right, then **Assignment sample**. The drawer shows three responses that start with `202` and end with "Accepted".
+3. Watch the list without refreshing. One finding appears with an **Analyzing** badge, which goes away after about 5 seconds. The finding then shows:
+   - **High** priority, plus **New** and **Simulated**
+   - the title "Late deliveries and missing items"
+   - "Supported by 3 events"
+4. Click the finding to open its details.
+5. Click a number in the summary. The matching event under **Evidence** is highlighted. The three events run from 1:55 PM to 4:10 PM on Jul 20, in the restaurant's time zone.
+6. Click **Resend last event** in the simulator. It says "Already received, no change", and the finding still has 3 events.
+
+If something looks stuck, check the logs with `docker compose logs web worker --tail 50`.
 
 You can also send the sample from a terminal with `examples/send-sample.sh`. Its event IDs are fixed, so sending it twice shows that duplicates change nothing.
 
