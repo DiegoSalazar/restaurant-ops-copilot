@@ -55,6 +55,7 @@ describe('checking one claim', () => {
     ['Two reports mention missing items, at 2:12 PM and 4:10 PM on Jul 20.', [complaint, review]],
     ['A customer said the fries were missing.', [complaint]],
     ['One review gave 1 out of 5 stars.', [review]],
+    ['A second report mentions missing items.', [review]],
     ['Three events point to problems with orders.', all],
   ])('accepts: %s', (text, ids) => {
     expect(check(text, ids)).toEqual([])
@@ -68,6 +69,9 @@ describe('checking one claim', () => {
     ['Call back within 30 minutes.', [complaint]],
     ['Ask DoorDash why the order was late.', [delay]],
     ['The same customer reported this again.', [review]],
+    // Written by a real model about the assignment's sample.
+    ['A second customer reported missing items on a separate visit.', [review]],
+    ['Check food temperature and packaging during peak hours.', [complaint]],
     ['Items were missing.', ['evt_9999']],
     ['Items were missing.', [complaint, 'evt_9999']],
   ])('rejects: %s', (text, ids) => {

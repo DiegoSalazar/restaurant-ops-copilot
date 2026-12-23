@@ -15,8 +15,9 @@ type Draft = { issue: string; summary: Claim[]; actions: Claim[] }
 
 const UNKNOWNS = [
   {
-    // No event says who a customer is, so even a plural is a guess.
-    pattern: /\b(customers|guests|diners|patrons|(same|repeat|returning|regular|loyal) (customer|guest|diner))\b/i,
+    // No event says who a customer is, so a plural, "the same customer" and "a second customer" are all guesses.
+    pattern:
+      /\b(customers|guests|diners|patrons|(same|repeat|returning|regular|loyal|first|second|third|another|other|different|separate|new) (customer|guest|diner|person|visit))\b/i,
     reason: 'the events do not identify customers',
     quotable: false,
   },
@@ -27,7 +28,7 @@ const UNKNOWNS = [
   },
   {
     pattern:
-      /\b((morning|lunch|dinner|evening|night|closing|opening) (shift|rush|crew|team|service)|shifts?(?! (manager|lead))|morning|evening|tonight|overnight)\b/i,
+      /\b((morning|lunch|dinner|evening|night|closing|opening) (shift|rush|crew|team|service)|shifts?(?! (manager|lead))|morning|evening|tonight|overnight|(peak|busy|rush) (hours?|times?|periods?))\b/i,
     reason: 'the events do not say which shift or part of the day this was',
     quotable: true,
   },
