@@ -234,6 +234,21 @@ The exception is an event that arrives after its finding was resolved. It starts
 - **AI calls have limits.** A worker runs 4 analyses at once. One restaurant gets at most 2 at a time, however many workers there are, so a busy one can't block the others.
 - **The manager is told.** If a job has been ready for more than 10 seconds and hasn't started, the page says "Processing is behind" and shows how much is waiting.
 
+I measured this by sending 1,000 events at that rate to three restaurants, with one worker and the scripted AI, in Docker on a MacBook (M2, 16 GB). `scripts/burst.ts` repeats the test.
+
+| | First run | After a fix |
+| --- | --- | --- |
+| Accepted (`202`) | 1,000 of 1,000 | 1,000 of 1,000 |
+| Response time, median / 95th percentile | 4 ms / 57 ms | 3 ms / 47 ms |
+| Most jobs waiting at once | 536 | 520 |
+| All events in a finding after | 73.0 s | 13.0 s |
+| All findings analyzed after | 77.9 s | 20.7 s |
+| Analysis jobs for 1,000 events | 224 | 50 |
+
+The first run exposed a mistake: each worker slot waited up to a second after every job, even with hundreds waiting. A test now covers it.
+
+After the fix, one worker groups about 77 events per second, so it still falls behind during a spike and catches up afterwards. By simple arithmetic, 100,000 events would take about 22 minutes, 12 of them after the spike ends. I haven't tested that many, and a real model reads complaints more slowly than the scripted one, which takes 0.3 seconds.
+
 To go faster, run more workers, and raise the limit per restaurant if a single one is the bottleneck. After that, the AI provider's rate is the limit, because every complaint and review needs a call to read it.
 
 ### Concurrency
@@ -269,6 +284,7 @@ They run the real queue against real Postgres, with only the AI scripted. These 
 | AI that never answers in the right shape | Three attempts, a dead letter, and a failed finding that keeps its evidence |
 | Evidence that arrives during an AI call | The outdated answer is dropped |
 | The assignment's sample finding, word for word | Exactly two claims are rejected |
+| A backlog of 40 events | One worker clears it without pausing between jobs |
 | Prompt injection in a complaint | The text can't leave its data block, and the planted claim is rejected |
 
 ## Key decisions
@@ -288,6 +304,7 @@ They run the real queue against real Postgres, with only the AI scripted. These 
   - "Several people reported missing items." This is the "multiple customers" claim in words the list doesn't have.
   - "The kitchen was understaffed." It has no number and no listed phrase, so nothing checks it.
 - **A finding that never stops getting events doesn't get a new summary.** Each new event makes the answer in progress out of date. The priority and evidence stay current, and the summary catches up at the first pause that is long enough.
+- **Very large findings get slower.** Each new event reloads all the evidence in its finding to work out the priority. That's fine for hundreds of events, but thousands would need running totals.
 - **Broad grouping.** During a busy few hours, unrelated late orders end up in one "late deliveries" finding.
 - **The Claude provider hasn't been run against the real API.** Its tests use a stubbed client. The real model I used was NVIDIA's.
 - **No login.** Anyone who can open the app can see and change every restaurant, and can use the simulator.
