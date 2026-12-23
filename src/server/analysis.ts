@@ -1,0 +1,182 @@
+import type { PgBoss } from 'pg-boss'
+import type { Ai } from '@/ai'
+import { AiError, type Analysis } from '@/ai/provider'
+import { config, maxAttempts } from '@/config'
+import type { Evidence } from '@/core/evidence'
+import { buildFacts } from '@/core/facts'
+import { transaction, type Client } from './db'
+import { loadEvidence } from './grouping'
+import { notifyChange } from './notify'
+import { enqueueAnalysis, type AnalyzeJob } from './queue'
+
+export type Outcome = { done: true } | { done: false; error: string }
+
+/**
+ * Step 2 of processing: ask the AI about a finding's current evidence and save the result only if
+ * that evidence is still current. Safe to run repeatedly and by several workers.
+ */
+export async function analyzeFinding(boss: PgBoss, ai: Ai, job: AnalyzeJob): Promise<Outcome> {
+  const work = await startAnalysis(job.findingId)
+  if (work.kind === 'nothing_to_do') return { done: true }
+  if (work.kind === 'already_failed') return { done: false, error: work.error }
+
+  const { version, evidence, handledActions } = work
+  try {
+    const { output, raw } = await ai.writeAnalysis({ evidence, facts: buildFacts(evidence), handledActions })
+    const known = new Set(evidence.map((e) => e.event.event_id))
+    if ([...output.summary, ...output.actions].some((c) => c.event_ids.some((id) => !known.has(id)))) {
+      throw new AiError('AI cited an event that is not part of this finding', false, raw)
+    }
+    await saveAnalysis(ai, job, version, output, raw)
+    return { done: true }
+  } catch (error) {
+    if (!(error instanceof AiError)) throw error
+    return recordFailure(boss, ai, job, version, error)
+  }
+}
+
+type Work =
+  | { kind: 'nothing_to_do' }
+  | { kind: 'already_failed'; error: string }
+  | { kind: 'analyze'; version: number; evidence: Evidence[]; handledActions: string[] }
+
+async function startAnalysis(findingId: string): Promise<Work> {
+  return transaction(async (client) => {
+    // Waits for any grouping change in progress, so we never read evidence that's about to change.
+    const { rows } = await client.query(
+      `select state, evidence_version, analyzed_version, analysis_status, last_error
+         from findings where id = $1 for update`,
+      [findingId],
+    )
+    const finding = rows[0]
+    if (!finding || finding.state !== 'open') return { kind: 'nothing_to_do' }
+    if (finding.analyzed_version === finding.evidence_version) return { kind: 'nothing_to_do' }
+    // A worker died between recording the final failure and reporting it. Report it now.
+    if (finding.analysis_status === 'failed') return { kind: 'already_failed', error: String(finding.last_error) }
+
+    const handled = await client.query<{ text: string }>(
+      `select text from actions where finding_id = $1 and status <> 'todo'`,
+      [findingId],
+    )
+    return {
+      kind: 'analyze',
+      version: finding.evidence_version,
+      evidence: await loadEvidence(client, findingId),
+      handledActions: handled.rows.map((row) => row.text),
+    }
+  })
+}
+
+async function saveAnalysis(ai: Ai, job: AnalyzeJob, version: number, output: Analysis, raw: unknown) {
+  await transaction(async (client) => {
+    const { rows } = await client.query<{ failed_attempts: number }>(
+      `update findings
+          set analysis_status = 'ready', analyzed_version = $2, last_error = null, updated_at = now()
+        where id = $1 and evidence_version = $2 and state = 'open' and analyzed_version is distinct from $2
+      returning failed_attempts`,
+      [job.findingId, version],
+    )
+    // New evidence arrived, or another worker finished first. A newer job covers it.
+    if (!rows[0]) return
+
+    await client.query(
+      `insert into analyses
+         (finding_id, evidence_version, status, provider, model, attempts, issue, statements, raw_output)
+       values ($1, $2, 'ready', $3, $4, $5, $6, $7, $8)`,
+      [
+        job.findingId,
+        version,
+        ai.provider.name,
+        ai.provider.model,
+        rows[0].failed_attempts + 1,
+        output.issue,
+        JSON.stringify(output.summary),
+        JSON.stringify(raw),
+      ],
+    )
+    await replaceOpenActions(client, job.findingId, output.actions)
+    await setEventStatus(client, job.findingId, 'ready')
+    await notifyChange(client, job)
+  })
+}
+
+/** Done and dismissed actions are the manager's record, so only open ones are replaced. */
+async function replaceOpenActions(client: Client, findingId: string, actions: Analysis['actions']) {
+  await client.query(`delete from actions where finding_id = $1 and status = 'todo'`, [findingId])
+  for (const action of actions) {
+    await client.query(
+      `insert into actions (finding_id, text, event_ids)
+       select $1, $2, $3
+        where not exists (select 1 from actions where finding_id = $1 and text = $2)`,
+      [findingId, action.text, action.event_ids],
+    )
+  }
+}
+
+async function recordFailure(
+  boss: PgBoss,
+  ai: Ai,
+  job: AnalyzeJob,
+  version: number,
+  error: AiError,
+): Promise<Outcome> {
+  return transaction(async (client) => {
+    const { rows } = await client.query<{ failed_attempts: number }>(
+      `update findings set failed_attempts = failed_attempts + 1, last_error = $3, updated_at = now()
+        where id = $1 and evidence_version = $2 and state = 'open' and analyzed_version is distinct from $2
+      returning failed_attempts`,
+      [job.findingId, version, error.message],
+    )
+    if (!rows[0]) return { done: true }
+
+    const attempts = rows[0].failed_attempts
+    if (!error.permanent && attempts < maxAttempts) {
+      await client.query(`update findings set analysis_status = 'retrying' where id = $1`, [job.findingId])
+      await enqueueAnalysis(boss, client, job, config.retryWaitsSeconds[attempts - 1]!)
+      await notifyChange(client, job)
+      return { done: true }
+    }
+
+    await client.query(`update findings set analysis_status = 'failed' where id = $1`, [job.findingId])
+    await client.query(
+      `insert into analyses (finding_id, evidence_version, status, provider, model, attempts, raw_output, error)
+       values ($1, $2, 'failed', $3, $4, $5, $6, $7)`,
+      [
+        job.findingId,
+        version,
+        ai.provider.name,
+        ai.provider.model,
+        attempts,
+        error.rawOutput === undefined ? null : JSON.stringify(error.rawOutput),
+        error.message,
+      ],
+    )
+    await setEventStatus(client, job.findingId, 'failed')
+    await notifyChange(client, job)
+    return { done: false, error: error.message }
+  })
+}
+
+const setEventStatus = (client: Client, findingId: string, status: 'ready' | 'failed') =>
+  client.query(
+    `update events e set status = $2
+       from finding_events fe
+      where fe.finding_id = $1 and e.restaurant_id = fe.restaurant_id and e.event_id = fe.event_id
+        and e.status <> 'ready'`,
+    [findingId, status],
+  )
+
+/** Called when a job ran out of crash retries, so the finding doesn't look like it's still running. */
+export async function failFinding(job: AnalyzeJob, message: string) {
+  await transaction(async (client) => {
+    const { rowCount } = await client.query(
+      `update findings set analysis_status = 'failed', last_error = $2, updated_at = now()
+        where id = $1 and state = 'open' and analysis_status in ('analyzing', 'retrying')
+          and analyzed_version is distinct from evidence_version`,
+      [job.findingId, message],
+    )
+    if (!rowCount) return
+    await setEventStatus(client, job.findingId, 'failed')
+    await notifyChange(client, job)
+  })
+}
