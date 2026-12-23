@@ -28,8 +28,8 @@ export function buildFacts(evidence: Evidence[]): Facts {
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const list = (items: string[]) => new Intl.ListFormat('en', { type: 'conjunction' }).format(items)
 
-export function plainIssue(facts: Facts): string {
-  return facts.problems.length ? capitalize(list(facts.problems.map((p) => p.label))) : 'Unclassified report'
+export function plainIssue(problems: Problem[]): string {
+  return problems.length ? capitalize(list(problems.map((p) => PROBLEM_LABELS[p]))) : 'Unclassified report'
 }
 
 /** The summary a manager sees when there is no usable AI output. */

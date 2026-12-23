@@ -30,7 +30,7 @@ export const fakeProvider: AiProvider = {
     const everyEvent = evidence.map((e) => e.event.event_id)
     const cited = facts.problems.map(({ problem, eventIds }) => ({ problem, event_ids: eventIds }))
     const analysis: Analysis = {
-      issue: plainIssue(facts),
+      issue: plainIssue(facts.problems.map((p) => p.problem)),
       summary: cited.length
         ? cited.slice(0, 5).map(({ problem, event_ids }) => ({
             text: `${event_ids.length} ${event_ids.length === 1 ? 'event mentions' : 'events mention'} ${PROBLEM_LABELS[problem]}.`,

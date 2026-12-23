@@ -1,11 +1,13 @@
 import { createAi } from '@/ai'
+import { fakeProvider } from '@/ai/fake'
 import { pool } from '@/server/db'
 import { createBoss } from '@/server/queue'
+import { withSimulatedFailures } from '@/server/simulator'
 import { registerWorkers } from './worker'
 
 const boss = createBoss('worker')
 await boss.start()
-const ai = createAi()
+const ai = createAi(withSimulatedFailures(fakeProvider))
 await registerWorkers(boss, ai)
 console.log(`[worker] ready, using ${ai.provider.name}/${ai.provider.model}`)
 
