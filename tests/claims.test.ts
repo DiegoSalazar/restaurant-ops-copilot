@@ -78,6 +78,15 @@ describe('checking one claim', () => {
     expect(check(text, ids)).toHaveLength(1)
   })
 
+  // Not what we want, but true today. The README lists these, so a better check should update both.
+  it.each([
+    ['Items were missing from 42 orders.', all], // 42 is the delay in minutes.
+    ['Several people reported missing items.', [complaint, review]], // It could be one person.
+    ['The kitchen was understaffed.', [complaint]], // No event says so.
+  ])('known limit, wrongly accepts: %s', (text, ids) => {
+    expect(check(text, ids)).toEqual([])
+  })
+
   it('allows a provider or a shift when an event names it', () => {
     const event = eventSchema.parse({ ...sample[1], message: 'DoorDash said the evening shift lost my order.' })
     const claim = { text: 'A customer says DoorDash blamed the evening shift.', event_ids: [complaint] }
