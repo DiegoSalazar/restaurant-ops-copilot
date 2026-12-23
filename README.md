@@ -4,7 +4,7 @@ A shift manager opens one screen, sees the most urgent problem first, knows what
 
 The main idea is that **the AI writes, and code checks what it wrote**. The assignment's own sample finding shows why. It mentions "multiple customers" and the "evening shift", and its three events support neither. This app rejects both claims and keeps the rest of the finding.
 
-**Contents:** [Run it](#run-it) · [Try it](#try-it) · [Architecture](#architecture) · [AI and code](#what-the-ai-does-and-what-code-does) · [Reliability](#reliability) · [Tests](#tests) · [Decisions](#key-decisions) · [Limitations](#known-limitations) · [Product](#product-answers) · [One more day](#what-i-would-do-with-one-more-day) · [Production](#what-i-would-change-before-production) · [How AI was used](#how-ai-was-used)
+**Contents:** [Run it](#run-it) · [Try it](#try-it) · [Architecture](#architecture) · [AI and code](#what-the-ai-does-and-what-code-does) · [Reliability](#reliability) · [Tests](#tests) · [Decisions](#key-decisions) · [Limitations](#known-limitations) · [Product](#product-answers) · [One more day](#what-i-would-do-with-one-more-day) · [Production](#what-i-would-change-before-production) · [How AI was used](#how-ai-was-used) · [Build time](#build-time)
 
 ## Run it
 
@@ -344,3 +344,7 @@ They run the real queue against real Postgres, with only the AI scripted. These 
 ## How AI was used
 
 Claude interviewed me about the design, and I made the decisions. Claude then wrote most of the code in stages. After each stage I ran the app, reviewed the code and tested it.
+
+## Build time
+
+About 2.5 hours, not counting a 30-minute break. Planning took about 20 more minutes.
