@@ -12,12 +12,9 @@ docker compose up --build
 
 The app is at http://localhost:3000. If that port is taken, use `PORT=3001 docker compose up --build`.
 
-Then send the sample events and look at the result:
+Open the simulator and press "Assignment sample" to watch three events become one finding. The AI is a scripted stand-in for now, so its output is labeled "Simulated".
 
-```sh
-examples/send-sample.sh
-docker compose exec postgres psql -U postgres copilot -c "select id, priority, priority_reason, analysis_status from findings"
-```
+You can also send the sample from a terminal with `examples/send-sample.sh`. Its event IDs are fixed, so sending it twice shows that duplicates change nothing.
 
 ## Test it
 

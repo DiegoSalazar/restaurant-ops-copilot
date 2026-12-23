@@ -1,0 +1,292 @@
+import { cn } from 'cn'
+import { useState, type ReactNode } from 'react'
+import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { EVENT_LABELS } from '@/core/events'
+import type { ActionView, AnalysisView, DismissReason, EvidenceView, FindingDetail } from '@/server/views'
+import { FindingBadges } from './badges'
+import { formatTime, plural } from './format'
+
+/** Sends an operator action to a path under this finding. */
+export type Act = (path: string, method: 'POST' | 'PATCH', body?: unknown) => Promise<void>
+
+type Props = { finding: FindingDetail; timezone: string; act: Act }
+
+export function FindingPanel({ finding, timezone, act }: Props) {
+  const [highlighted, setHighlighted] = useState<string | null>(null)
+  const open = finding.state === 'open'
+  const failed = finding.processing === 'failed' || finding.processing === 'update_failed'
+
+  const cite = (eventIds: string[]) => (
+    <Citations eventIds={eventIds} evidence={finding.evidence} highlighted={highlighted} onCite={setHighlighted} />
+  )
+
+  return (
+    <article className="space-y-6">
+      <header className="space-y-2">
+        <FindingBadges finding={finding} />
+        <h2 className="text-xl font-semibold">{finding.issue}</h2>
+        <p className="text-sm text-muted-foreground">
+          Priority is {finding.priority}: {finding.priorityReason}. Supported by{' '}
+          {plural(finding.evidenceCount, 'event')}.
+          {finding.previousFindingId && ' This problem was resolved before and came back.'}
+        </p>
+        {open && (
+          <div className="flex flex-wrap gap-2 pt-1">
+            {failed && (
+              <Button size="sm" onClick={() => act('retry', 'POST')}>
+                Retry analysis
+              </Button>
+            )}
+            {!finding.reviewed && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => act('review', 'POST', { evidenceVersion: finding.evidenceVersion })}
+              >
+                Mark as reviewed
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant="outline"
+              // Resolving mid-analysis would strand the events still being processed.
+              disabled={finding.processing !== 'ready' && !failed}
+              onClick={() => act('resolve', 'POST')}
+            >
+              Resolve
+            </Button>
+          </div>
+        )}
+      </header>
+
+      <Section title="Summary">
+        <Summary finding={finding} cite={cite} />
+      </Section>
+
+      <Section title="What to do next">
+        {finding.actions.length ? (
+          <ul className="space-y-2">
+            {finding.actions.map((action) => (
+              <Action key={action.id} action={action} editable={open} citations={cite(action.eventIds)} act={act} />
+            ))}
+          </ul>
+        ) : (
+          <Muted>{failed ? 'No recommendations, because the analysis failed.' : 'No recommendations yet.'}</Muted>
+        )}
+      </Section>
+
+      <Section title="What we can't confirm">
+        <Muted>Not checked yet.</Muted>
+      </Section>
+
+      <Section title="Evidence">
+        <Timeline evidence={finding.evidence} timezone={timezone} highlighted={highlighted} />
+      </Section>
+
+      <HowThisWasMade finding={finding} timezone={timezone} />
+    </article>
+  )
+}
+
+const Section = ({ title, children }: { title: string; children: ReactNode }) => (
+  <section className="space-y-2">
+    <h3 className="font-medium">{title}</h3>
+    {children}
+  </section>
+)
+
+const Muted = ({ children }: { children: ReactNode }) => <p className="text-sm text-muted-foreground">{children}</p>
+
+type SummaryProps = { finding: FindingDetail; cite: (eventIds: string[]) => ReactNode }
+
+function Summary({ finding, cite }: SummaryProps) {
+  if (!finding.summary) {
+    if (finding.processing !== 'failed') return <Muted>Writing a summary. The evidence is below.</Muted>
+    return (
+      <>
+        <p>{finding.plainSummary}</p>
+        <Muted>Counted from the events, because the AI analysis failed.</Muted>
+      </>
+    )
+  }
+  return (
+    <>
+      {finding.processing === 'update_failed' && (
+        <p className="text-sm text-red-700">May be out of date. New evidence arrived, but the update failed.</p>
+      )}
+      {(finding.processing === 'updating' || finding.processing === 'retrying') && (
+        <p className="text-sm text-blue-700">New evidence arrived. This is the previous summary.</p>
+      )}
+      <p>
+        {finding.summary.map((sentence, index) => (
+          <span key={index}>
+            {sentence.text} {cite(sentence.event_ids)}{' '}
+          </span>
+        ))}
+      </p>
+    </>
+  )
+}
+
+type CitationsProps = {
+  eventIds: string[]
+  evidence: EvidenceView[]
+  highlighted: string | null
+  onCite: (eventId: string) => void
+}
+
+/** Numbered markers that match the numbers in the evidence timeline. */
+function Citations({ eventIds, evidence, highlighted, onCite }: CitationsProps) {
+  return evidence.map((event, index) =>
+    eventIds.includes(event.id) ? (
+      <button
+        key={event.id}
+        type="button"
+        aria-label={`Show event ${index + 1}`}
+        onClick={() => {
+          onCite(event.id)
+          document.getElementById(`evidence-${event.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+        }}
+        className={cn(
+          'mr-0.5 rounded border px-1 text-xs text-blue-700 hover:bg-blue-50',
+          event.id === highlighted && 'border-blue-500 bg-blue-100',
+        )}
+      >
+        {index + 1}
+      </button>
+    ) : null,
+  )
+}
+
+const DISMISS_REASONS: Record<DismissReason, string> = {
+  not_accurate: 'Not accurate',
+  not_useful: 'Not useful',
+  already_handled: 'Already handled',
+}
+
+type ActionProps = { action: ActionView; editable: boolean; citations: ReactNode; act: Act }
+
+function Action({ action, editable, citations, act }: ActionProps) {
+  const save = (body: { status: ActionView['status']; reason?: DismissReason }) =>
+    act(`actions/${action.id}`, 'PATCH', body)
+
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
+      <p className={cn('text-sm', action.status !== 'todo' && 'text-muted-foreground line-through')}>
+        {action.text} {citations}
+      </p>
+      {action.status !== 'todo' ? (
+        <div className="flex items-center gap-2 text-sm">
+          <span>
+            {action.status === 'done'
+              ? 'Done'
+              : `Dismissed: ${action.dismissReason ? DISMISS_REASONS[action.dismissReason].toLowerCase() : ''}`}
+          </span>
+          {editable && (
+            <Button size="xs" variant="ghost" onClick={() => save({ status: 'todo' })}>
+              Undo
+            </Button>
+          )}
+        </div>
+      ) : (
+        editable && (
+          <div className="flex gap-1.5">
+            <Button size="xs" variant="outline" onClick={() => save({ status: 'done' })}>
+              Done
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="xs" variant="ghost">
+                  Dismiss
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {(Object.keys(DISMISS_REASONS) as DismissReason[]).map((reason) => (
+                  <DropdownMenuItem key={reason} onSelect={() => save({ status: 'dismissed', reason })}>
+                    {DISMISS_REASONS[reason]}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        )
+      )}
+    </li>
+  )
+}
+
+type TimelineProps = { evidence: EvidenceView[]; timezone: string; highlighted: string | null }
+
+function Timeline({ evidence, timezone, highlighted }: TimelineProps) {
+  return (
+    <>
+      <Muted>Times are local to the restaurant ({timezone}).</Muted>
+      <ol className="space-y-2">
+        {evidence.map((event, index) => (
+          <li
+            key={event.id}
+            id={`evidence-${event.id}`}
+            className={cn('rounded-lg border p-3 text-sm', event.id === highlighted && 'border-blue-500 bg-blue-50')}
+          >
+            <p>
+              <span className="mr-2 text-xs text-muted-foreground">{index + 1}</span>
+              <span className="font-medium">{EVENT_LABELS[event.type]}</span>
+              {event.detail && `, ${event.detail}`}
+            </p>
+            {event.customerText && <blockquote className="mt-1 border-l-2 pl-2">“{event.customerText}”</blockquote>}
+            <p className="mt-1 text-xs text-muted-foreground">
+              {formatTime(event.occurredAt, timezone)} · {event.orderId ?? 'No order given'}
+            </p>
+          </li>
+        ))}
+      </ol>
+    </>
+  )
+}
+
+function HowThisWasMade({ finding, timezone }: { finding: FindingDetail; timezone: string }) {
+  const { analysis, failure, lastError } = finding
+  return (
+    <details className="rounded-lg border p-3 text-sm">
+      <summary className="cursor-pointer font-medium">How this was made</summary>
+      <div className="mt-3 space-y-4">
+        <Muted>Code grouped the events, set the priority and checked that every cited event belongs here.</Muted>
+        {analysis && <AnalysisRecord title="Current summary" analysis={analysis} timezone={timezone} />}
+        {failure && <AnalysisRecord title="Last failed analysis" analysis={failure} timezone={timezone} />}
+        {!analysis && !failure && <Muted>No analysis has finished yet.</Muted>}
+        {lastError && <p>Last error: {lastError}</p>}
+      </div>
+    </details>
+  )
+}
+
+type RecordProps = { title: string; analysis: AnalysisView; timezone: string }
+
+function AnalysisRecord({ title, analysis, timezone }: RecordProps) {
+  return (
+    <div className="space-y-1">
+      <p className="font-medium">{title}</p>
+      <p>
+        {analysis.provider === 'fake' ? 'Simulated AI' : analysis.provider} ({analysis.model}),{' '}
+        {plural(analysis.attempts, 'attempt')}, {formatTime(analysis.createdAt, timezone)}
+      </p>
+      {analysis.error && <p className="text-red-700">{analysis.error}</p>}
+      {analysis.rejected.map((claim, index) => (
+        <p key={index}>
+          Rejected: “{claim.text}” ({claim.reason})
+        </p>
+      ))}
+      {analysis.rawOutput !== null && (
+        <pre className="max-h-64 overflow-auto rounded bg-muted p-2 text-xs whitespace-pre-wrap">
+          {JSON.stringify(analysis.rawOutput, null, 2)}
+        </pre>
+      )}
+    </div>
+  )
+}
