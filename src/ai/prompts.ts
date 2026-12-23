@@ -18,11 +18,13 @@ export const ANALYSIS_PROMPT = `You write short findings for the manager of one 
 
 Write:
 - issue: a title of at most 8 words
-- summary: 1 to 3 short sentences on what happened
-- actions: 1 to 3 specific next steps, most urgent first, leaving out anything in handled_actions
+- summary: 1 or 2 sentences on what happened, each under 20 words
+- actions: 1 to 3 specific next steps, each under 15 words, most urgent first. Suggest only what the evidence calls for, and leave out anything in handled_actions
 
 Rules:
 - Give every sentence and action the event_ids of all the events it relies on.
+- When you count reports, everything you say about them must be true of each one you count.
+- Keep event IDs and field names out of the text. Citations go in event_ids.
 - Use only numbers that are in the events you cite, or that count those events. This includes actions, so don't invent deadlines or amounts.
 - Write times and dates the way local_time gives them.
 - Never state anything listed in unknowns. Events don't identify customers, so write "two reports" and never "customers" in the plural. Don't mention a shift or a part of the day. Name a delivery provider only if an event does.
@@ -49,7 +51,14 @@ export function analysisMessage(input: AnalysisInput, correction?: Correction): 
     problems,
     customer_text: customerText(event),
   }))
-  const data = asData({ events, facts: input.facts, unknowns: input.unknowns, handled_actions: input.handledActions })
+  // A zero tells the model nothing, and small models tend to repeat it as if it mattered.
+  const facts = {
+    ...input.facts,
+    customerReports: input.facts.customerReports || undefined,
+    longestDelayMinutes: input.facts.longestDelayMinutes || undefined,
+    problems: input.facts.problems.map((p) => ({ ...p, customerReports: p.customerReports || undefined })),
+  }
+  const data = asData({ events, facts, unknowns: input.unknowns, handled_actions: input.handledActions })
   if (!correction) return data
   return `${data}\n\nCode rejected parts of your previous answer. Write the whole answer again without these problems.\n${asData(
     { previous_answer: correction.previous, problems: correction.problems },
@@ -57,4 +66,4 @@ export function analysisMessage(input: AnalysisInput, correction?: Correction): 
 }
 
 /** JSON inside a tag. Escaping "<" means the text inside can't close the tag and pose as our own. */
-const asData = (value: unknown) => `<data>\n${JSON.stringify(value, null, 1).replaceAll('<', '\\u003c')}\n</data>`
+const asData = (value: unknown) => `<data>\n${JSON.stringify(value).replaceAll('<', '\\u003c')}\n</data>`
