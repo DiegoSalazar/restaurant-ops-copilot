@@ -1,7 +1,7 @@
 x-app: &app
   build: .
   image: restaurant-ops-copilot
-  environment:
+  environment: &environment
     DATABASE_URL: postgres://postgres:postgres@postgres:5432/copilot
     # Set this to 8000 to have time to kill the worker during an analysis.
     FAKE_AI_DELAY_MS: ${FAKE_AI_DELAY_MS:-}
@@ -40,6 +40,11 @@ services:
   worker:
     <<: *app
     command: ['node_modules/.bin/tsx', 'src/worker/index.ts']
+    # Only the worker calls the AI, so only the worker gets the key.
+    environment:
+      <<: *environment
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
     restart: unless-stopped
     stop_grace_period: 30s
     depends_on:

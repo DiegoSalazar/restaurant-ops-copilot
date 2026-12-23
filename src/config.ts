@@ -17,6 +17,9 @@ export const config = {
   analysisDelaySeconds: number('ANALYSIS_DELAY_SECONDS', 3),
   /** Waits before the second and third attempt. Their count sets the number of attempts. */
   retryWaitsSeconds: [number('RETRY_WAIT_1_SECONDS', 3), number('RETRY_WAIT_2_SECONDS', 7)],
+  /** Without a key, the scripted fake AI is used. */
+  anthropicApiKey: process.env.ANTHROPIC_API_KEY || undefined,
+  aiModel: process.env.AI_MODEL || 'claude-opus-5-6',
   aiTimeoutMs: number('AI_TIMEOUT_MS', 20_000),
 
   /** AI calls one worker process runs at once, and the share one restaurant can take. */

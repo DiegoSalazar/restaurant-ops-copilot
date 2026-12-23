@@ -12,13 +12,25 @@ You need Docker, with Docker Desktop (or the Docker daemon) running.
 docker compose up --build
 ```
 
-Wait for `[worker] ready, using fake/scripted`, then open http://localhost:3000. If that port is taken, use `PORT=3001 docker compose up --build` and open http://localhost:3001.
+Wait for `[worker] ready`, then open http://localhost:3000. If that port is taken, use `PORT=3001 docker compose up --build` and open http://localhost:3001.
 
-The AI is a scripted stand-in for now, so its output is labeled "Simulated" and no API key is needed.
+No API key is needed. Without one, a scripted stand-in plays the AI, and its output is labeled "Simulated".
+
+To use Claude, create a file named `.env` next to `docker-compose.yml` and start the app again. Git ignores the file, and only the worker receives the key.
+
+```sh
+ANTHROPIC_API_KEY=your-key
+# Optional. This is the default:
+AI_MODEL=claude-opus-5-6
+```
+
+The worker's log then says `[worker] ready, using claude/claude-opus-5-6`.
 
 To stop, press `Ctrl+C`. Your data is kept until you run `docker compose down -v`.
 
 ## Quick scenario: three events become one finding
+
+These steps describe the scripted AI. With Claude, the wording varies and the analysis can take longer.
 
 Start with an empty database. If you have used the app before, run `docker compose down -v` first, because earlier events can join the same finding and change the counts below.
 
