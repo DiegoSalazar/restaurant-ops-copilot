@@ -1,0 +1,50 @@
+x-app: &app
+  build: .
+  image: restaurant-ops-copilot
+  environment:
+    DATABASE_URL: postgres://postgres:postgres@postgres:5432/copilot
+    # Set this to 8000 to have time to kill the worker during an analysis.
+    FAKE_AI_DELAY_MS: ${FAKE_AI_DELAY_MS:-}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: copilot
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'postgres', '-d', 'copilot', '-h', '127.0.0.1']
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  migrate:
+    <<: *app
+    command: ['node_modules/.bin/tsx', 'scripts/migrate.ts']
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    <<: *app
+    command: ['node_modules/.bin/next', 'start']
+    ports:
+      - '${PORT:-3000}:3000'
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    <<: *app
+    command: ['node_modules/.bin/tsx', 'src/worker/index.ts']
+    restart: unless-stopped
+    stop_grace_period: 30s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  postgres-data:
