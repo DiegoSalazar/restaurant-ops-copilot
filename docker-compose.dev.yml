@@ -1,0 +1,30 @@
+# Hot reload for development: npm run dev:docker
+#
+# This file is not named docker-compose.override.yml, because Compose would then load it for everyone
+# who runs `docker compose up`.
+
+x-dev: &dev
+  build:
+    context: .
+    target: dev
+  # Its own name, so it never replaces the production image.
+  image: restaurant-ops-copilot-dev
+  # Only the code is mounted. node_modules stays the image's Linux copy, and .env stays out of the
+  # web app, which would otherwise load it.
+  volumes:
+    - ./src:/app/src
+    - ./db:/app/db
+    - ./scripts:/app/scripts
+
+services:
+  migrate:
+    <<: *dev
+
+  web:
+    <<: *dev
+    command: ['node_modules/.bin/next', 'dev']
+
+  worker:
+    <<: *dev
+    # Restarts the worker when a file it imports changes.
+    command: ['node_modules/.bin/tsx', 'watch', '--clear-screen=false', 'src/worker/index.ts']
