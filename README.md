@@ -33,6 +33,8 @@ AI_MODEL=claude-opus-5-6
 AI_BASE_URL=https://integrate.api.nvidia.com/v1
 AI_API_KEY=your-key
 AI_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b
+# Turns off hidden reasoning, which otherwise runs past the 20-second limit.
+AI_REQUEST_OPTIONS='{"chat_template_kwargs":{"enable_thinking":false}}'
 ```
 
 ```sh
