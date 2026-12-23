@@ -345,6 +345,13 @@ They run the real queue against real Postgres, with only the AI scripted. These 
 
 Claude interviewed me about the design, and I made the decisions. Claude then wrote most of the code in stages. After each stage I ran the app, reviewed the code and tested it.
 
+Some places where I changed the direction:
+
+- **All the event types.** Claude suggested supporting only the three in the sample. I kept every type the assignment lists.
+- **Any OpenAI-style AI server.** The first version supported only Claude. I asked for this so the app could also run on NVIDIA's API or a local model.
+- **Hot reload in Docker.** I asked for a development mode where edits don't need an image rebuild.
+- **A dark dashboard.** The first version was light, and I asked for it to change.
+
 ## Build time
 
 About 2.5 hours, not counting a 30-minute break. Planning took about 20 more minutes.
