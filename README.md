@@ -50,6 +50,24 @@ AI_TIMEOUT_MS=60000
 
 To stop, press `Ctrl+C`. Your data is kept until you run `docker compose down -v`.
 
+## Develop with hot reload
+
+```sh
+npm run dev:docker
+```
+
+This runs the same containers in development mode. Edits under `src` reload the web app in the browser and restart the worker, with no rebuild. It uses the same port, `.env` and database as the normal run.
+
+Run it again after changing:
+
+- `package.json`, `Dockerfile` or a config file in the project root, which rebuilds the image
+- a migration in `db`, which is applied at startup
+- `.env`
+
+If an edit restarts the worker during an analysis, the job may start over, so that finding can take longer.
+
+`docker compose up --build` goes back to the production build.
+
 ## Quick scenario: three events become one finding
 
 These steps describe the scripted AI. With Claude, the wording varies and the analysis can take longer.

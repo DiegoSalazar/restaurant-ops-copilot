@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "next dev",
+    "dev:docker": "docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build",
     "build": "next build",
     "start": "next start",
     "worker": "tsx --env-file-if-exists=.env src/worker/index.ts",
