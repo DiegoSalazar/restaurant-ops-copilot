@@ -7,7 +7,7 @@ import { buildFacts } from '@/core/facts'
 import { transaction, type Client } from './db'
 import { loadEvidence } from './grouping'
 import { notifyChange } from './notify'
-import { enqueueAnalysis, type AnalyzeJob } from './queue'
+import { enqueueAnalysis, QUEUES, type AnalyzeJob } from './queue'
 
 export type Outcome = { done: true } | { done: false; error: string }
 
@@ -166,14 +166,19 @@ const setEventStatus = (client: Client, findingId: string, status: 'ready' | 'fa
     [findingId, status],
   )
 
-/** Called when a job ran out of crash retries, so the finding doesn't look like it's still running. */
+/**
+ * Called when a job ran out of crash retries, so the finding doesn't look like it's still running.
+ * If another job is waiting or running, the finding was retried or got new evidence, so leave it.
+ */
 export async function failFinding(job: AnalyzeJob, message: string) {
   await transaction(async (client) => {
     const { rowCount } = await client.query(
       `update findings set analysis_status = 'failed', last_error = $2, updated_at = now()
         where id = $1 and state = 'open' and analysis_status in ('analyzing', 'retrying')
-          and analyzed_version is distinct from evidence_version`,
-      [job.findingId, message],
+          and analyzed_version is distinct from evidence_version
+          and not exists (select 1 from pgboss.job
+                           where name = $3 and singleton_key = $1 and state in ('created', 'retry', 'active'))`,
+      [job.findingId, message, QUEUES.analyze],
     )
     if (!rowCount) return
     await setEventStatus(client, job.findingId, 'failed')
