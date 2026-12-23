@@ -10,7 +10,7 @@ function claudeWith(reply: () => unknown) {
     return reply()
   }
   const client = { messages: { create } } as unknown as Anthropic
-  const provider = createClaudeProvider('test-key', client)
+  const provider = createClaudeProvider('test-key', undefined, client)
   return { requests, read: () => provider.readText('My food was late', new AbortController().signal) }
 }
 const message = (text: string, stop_reason = 'end_turn') => ({ stop_reason, content: [{ type: 'text', text }] })

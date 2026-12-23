@@ -1,7 +1,5 @@
 import { createAi } from '@/ai'
-import { createClaudeProvider } from '@/ai/claude'
-import { fakeProvider } from '@/ai/fake'
-import { config } from '@/config'
+import { selectProvider } from '@/ai/select'
 import { pool } from '@/server/db'
 import { createBoss } from '@/server/queue'
 import { withSimulatedFailures } from '@/server/simulator'
@@ -9,8 +7,7 @@ import { registerWorkers } from './worker'
 
 const boss = createBoss('worker')
 await boss.start()
-const provider = config.anthropicApiKey ? createClaudeProvider(config.anthropicApiKey) : fakeProvider
-const ai = createAi(withSimulatedFailures(provider))
+const ai = createAi(withSimulatedFailures(selectProvider()))
 await registerWorkers(boss, ai)
 console.log(`[worker] ready, using ${ai.provider.name}/${ai.provider.model}`)
 

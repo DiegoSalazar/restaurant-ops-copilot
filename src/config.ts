@@ -6,6 +6,19 @@ const number = (name: string, fallback: number) => {
   return value
 }
 
+/** A JSON object, for AI settings that differ between servers. */
+const jsonObject = (name: string): Record<string, unknown> | undefined => {
+  const raw = process.env[name]
+  if (!raw) return undefined
+  try {
+    const value: unknown = JSON.parse(raw)
+    if (value && typeof value === 'object' && !Array.isArray(value)) return value as Record<string, unknown>
+  } catch {
+    // Falls through to the error below.
+  }
+  throw new Error(`${name} must be a JSON object`)
+}
+
 export const config = {
   databaseUrl:
     process.env.DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/copilot',
@@ -17,9 +30,12 @@ export const config = {
   analysisDelaySeconds: number('ANALYSIS_DELAY_SECONDS', 3),
   /** Waits before the second and third attempt. Their count sets the number of attempts. */
   retryWaitsSeconds: [number('RETRY_WAIT_1_SECONDS', 3), number('RETRY_WAIT_2_SECONDS', 7)],
-  /** Without a key, the scripted fake AI is used. */
+  /** See src/ai/select.ts for how these choose a provider. */
   anthropicApiKey: process.env.ANTHROPIC_API_KEY || undefined,
-  aiModel: process.env.AI_MODEL || 'claude-opus-5-6',
+  aiBaseUrl: process.env.AI_BASE_URL || undefined,
+  aiApiKey: process.env.AI_API_KEY || undefined,
+  aiModel: process.env.AI_MODEL || undefined,
+  aiRequestOptions: jsonObject('AI_REQUEST_OPTIONS'),
   aiTimeoutMs: number('AI_TIMEOUT_MS', 20_000),
 
   /** AI calls one worker process runs at once, and the share one restaurant can take. */

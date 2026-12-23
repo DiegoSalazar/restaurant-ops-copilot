@@ -16,7 +16,9 @@ Wait for `[worker] ready`, then open http://localhost:3000. If that port is take
 
 No API key is needed. Without one, a scripted stand-in plays the AI, and its output is labeled "Simulated".
 
-To use Claude, create a file named `.env` next to `docker-compose.yml` and start the app again. Git ignores the file, and only the worker receives the key.
+To use a real model, create a file named `.env` next to `docker-compose.yml` and start the app again. Git ignores the file, and only the worker reads it. The worker's log names the model it's using.
+
+**Claude**
 
 ```sh
 ANTHROPIC_API_KEY=your-key
@@ -24,7 +26,25 @@ ANTHROPIC_API_KEY=your-key
 AI_MODEL=claude-opus-5-6
 ```
 
-The worker's log then says `[worker] ready, using claude/claude-opus-5-6`.
+**Any server that speaks OpenAI's chat format**, such as NVIDIA's API or LM Studio. These settings win if a Claude key is set too.
+
+```sh
+# NVIDIA
+AI_BASE_URL=https://integrate.api.nvidia.com/v1
+AI_API_KEY=your-key
+AI_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b
+```
+
+```sh
+# LM Studio on the same computer, with Docker Desktop
+AI_BASE_URL=http://host.docker.internal:1234/v1
+AI_MODEL=qwen3.5-4b-instruct-revised
+AI_REQUEST_OPTIONS='{"reasoning_effort":"none"}'
+# A laptop runs one request at a time, so don't let them queue up and time out.
+ANALYSIS_CONCURRENCY=1
+GROUPING_CONCURRENCY=1
+AI_TIMEOUT_MS=60000
+```
 
 To stop, press `Ctrl+C`. Your data is kept until you run `docker compose down -v`.
 

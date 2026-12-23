@@ -59,3 +59,16 @@ export class MalformedOutputError extends AiError {
     super('AI returned output in the wrong shape', false, rawOutput)
   }
 }
+
+/** Rate limits, timeouts and outages may pass. Any other rejected request fails the same way again. */
+export const isTemporary = (status: number | undefined) =>
+  status === undefined || status >= 500 || [408, 409, 429].includes(status)
+
+/** Text that isn't JSON is returned as is. The shape check rejects it and keeps it for the manager to see. */
+export function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return text
+  }
+}
