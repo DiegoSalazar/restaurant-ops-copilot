@@ -59,9 +59,13 @@ export const waitForGrouped = (restaurantId: string, eventId: string) =>
     return (rowCount ?? 0) > 0
   })
 
-export const waitForSettled = (restaurantId: string) =>
-  waitFor('all findings to be analyzed', async () => {
-    const findings = await openFindings(restaurantId)
-    const settled = findings.every((f) => f.analysis_status === 'ready' && f.analyzed_version === f.evidence_version)
-    return findings.length > 0 && settled && findings
-  })
+export const waitForSettled = (restaurantId: string, timeoutMs?: number) =>
+  waitFor(
+    'all findings to be analyzed',
+    async () => {
+      const findings = await openFindings(restaurantId)
+      const settled = findings.every((f) => f.analysis_status === 'ready' && f.analyzed_version === f.evidence_version)
+      return findings.length > 0 && settled && findings
+    },
+    timeoutMs,
+  )
