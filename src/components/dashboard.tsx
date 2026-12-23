@@ -56,12 +56,12 @@ export function Dashboard({ restaurant, restaurants }: { restaurant: Restaurant;
       </header>
 
       {dashboard?.aiFailure && (
-        <p className="mb-4 rounded-lg border border-amber-500 p-3 text-sm text-amber-800">
+        <p className="mb-4 rounded-lg border border-amber-500 p-3 text-sm text-amber-300">
           The simulator is making every AI summary fail ({dashboard.aiFailure}). Turn it off in the simulator.
         </p>
       )}
       {error && (
-        <p role="alert" className="mb-4 rounded-lg border border-red-500 p-3 text-sm text-red-700">
+        <p role="alert" className="mb-4 rounded-lg border border-red-500 p-3 text-sm text-red-300">
           {error}
         </p>
       )}

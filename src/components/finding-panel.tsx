@@ -127,10 +127,10 @@ function Summary({ finding, cite }: SummaryProps) {
   return (
     <>
       {finding.processing === 'update_failed' && (
-        <p className="text-sm text-red-700">May be out of date. New evidence arrived, but the update failed.</p>
+        <p className="text-sm text-red-300">May be out of date. New evidence arrived, but the update failed.</p>
       )}
       {(finding.processing === 'updating' || finding.processing === 'retrying') && (
-        <p className="text-sm text-blue-700">New evidence arrived. This is the previous summary.</p>
+        <p className="text-sm text-blue-300">New evidence arrived. This is the previous summary.</p>
       )}
       {finding.summary.length === 0 && (
         <>
@@ -169,8 +169,8 @@ function Citations({ eventIds, evidence, highlighted, onCite }: CitationsProps) 
           document.getElementById(`evidence-${event.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
         }}
         className={cn(
-          'mr-0.5 rounded border px-1 text-xs text-blue-700 hover:bg-blue-50',
-          event.id === highlighted && 'border-blue-500 bg-blue-100',
+          'mr-0.5 rounded border px-1 text-xs text-blue-300 hover:bg-blue-950',
+          event.id === highlighted && 'border-blue-500 bg-blue-900',
         )}
       >
         {index + 1}
@@ -247,7 +247,7 @@ function Timeline({ evidence, timezone, highlighted }: TimelineProps) {
           <li
             key={event.id}
             id={`evidence-${event.id}`}
-            className={cn('rounded-lg border p-3 text-sm', event.id === highlighted && 'border-blue-500 bg-blue-50')}
+            className={cn('rounded-lg border p-3 text-sm', event.id === highlighted && 'border-blue-500 bg-blue-950')}
           >
             <p>
               <span className="mr-2 text-xs text-muted-foreground">{index + 1}</span>
@@ -293,7 +293,7 @@ function AnalysisRecord({ title, analysis, timezone }: RecordProps) {
         {analysis.provider === 'fake' ? 'Simulated AI' : analysis.provider} ({analysis.model}),{' '}
         {plural(analysis.attempts, 'attempt')}, {formatTime(analysis.createdAt, timezone)}
       </p>
-      {analysis.error && <p className="text-red-700">{analysis.error}</p>}
+      {analysis.error && <p className="text-red-300">{analysis.error}</p>}
       {analysis.rejected.map((claim, index) => (
         <p key={index}>
           Rejected: “{claim.text}” Reason: {claim.reason}.
