@@ -14,9 +14,9 @@ export const PriorityBadge = ({ priority }: { priority: Priority }) => (
   <Badge className={PRIORITY[priority].color}>{PRIORITY[priority].label}</Badge>
 )
 
-const BLUE = 'border-blue-500 text-blue-700'
-const AMBER = 'border-amber-500 text-amber-800'
-const RED = 'border-red-500 text-red-700'
+const BLUE = 'border-blue-500 text-blue-300'
+const AMBER = 'border-amber-500 text-amber-300'
+const RED = 'border-red-500 text-red-300'
 
 export function ProcessingBadge({ finding }: { finding: FindingSummary }) {
   switch (finding.processing) {
