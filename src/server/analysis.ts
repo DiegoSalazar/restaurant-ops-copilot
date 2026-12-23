@@ -24,10 +24,13 @@ export async function analyzeFinding(boss: PgBoss, ai: Ai, job: AnalyzeJob): Pro
   try {
     const { output, raw } = await ai.writeAnalysis({ evidence, facts: buildFacts(evidence), handledActions })
     const known = new Set(evidence.map((e) => e.event.event_id))
+
     if ([...output.summary, ...output.actions].some((c) => c.event_ids.some((id) => !known.has(id)))) {
       throw new AiError('AI cited an event that is not part of this finding', false, raw)
     }
+
     await saveAnalysis(ai, job, version, output, raw)
+
     return { done: true }
   } catch (error) {
     if (!(error instanceof AiError)) throw error

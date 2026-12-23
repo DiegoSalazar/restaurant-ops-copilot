@@ -46,7 +46,9 @@ export async function groupEvent(boss: PgBoss, ai: Ai, { restaurantId, eventId }
     ])
 
     // Change the row before queuing: the analysis job locks it, so it always sees this version.
-    const { priority, reason } = prioritize(await loadEvidence(client, findingId))
+    const evidence = await loadEvidence(client, findingId)
+    const { priority, reason } = prioritize(evidence)
+
     await client.query(
       `update findings
           set evidence_version = evidence_version + 1, analysis_status = 'analyzing', failed_attempts = 0,
@@ -76,7 +78,9 @@ async function startProcessing(restaurantId: string, eventId: string): Promise<O
 async function readProblems(ai: Ai, event: OpsEvent): Promise<{ problems: Problem[]; source: ProblemSource }> {
   const known = structuredProblems(event)
   const text = customerText(event)
+
   if (!text) return { problems: known, source: 'structured' }
+
   try {
     const { output } = await ai.readText(text)
     return { problems: [...new Set([...known, ...output.problems])], source: 'ai' }
