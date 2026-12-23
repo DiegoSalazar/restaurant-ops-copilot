@@ -41,8 +41,9 @@ services:
     <<: *app
     command: ['node_modules/.bin/tsx', 'src/worker/index.ts']
     # The AI settings. Only the worker calls the AI, so only the worker gets the keys.
+    # Start with AI_ENV_FILE=none to use the scripted AI without touching your .env.
     env_file:
-      - path: .env
+      - path: ${AI_ENV_FILE:-.env}
         required: false
     restart: unless-stopped
     stop_grace_period: 30s
