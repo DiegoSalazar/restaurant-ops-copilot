@@ -4,9 +4,9 @@ import { pool } from '@/server/db'
 import { migrate } from '@/server/migrate'
 import { createBoss } from '@/server/queue'
 import { getDashboard } from '@/server/views'
-import { newRestaurant, sampleFor, send } from './harness'
+import { newRestaurant, sampleFor, send, startWorker, waitFor } from './harness'
 
-/** No worker runs in this file, so jobs wait forever. */
+/** Only adds jobs. No worker runs until the last test, so they wait. */
 let boss: PgBoss
 beforeAll(async () => {
   await migrate()
@@ -39,4 +39,22 @@ describe('the "processing is behind" banner', () => {
     await moveJobs(restaurantId, 7)
     expect((await getDashboard(restaurantId)).backlog).toBeNull()
   })
+})
+
+it('clears a backlog without pausing between jobs', async () => {
+  const restaurantId = await newRestaurant()
+  const [delay] = sampleFor(restaurantId)
+  for (let i = 0; i < 40; i++) await send(boss, restaurantId, { ...delay, event_id: `evt_${i}` })
+
+  const worker = await startWorker()
+  try {
+    // This takes over 10 seconds when each job is followed by a wait for the next poll.
+    const allGrouped = async () => {
+      const { rows } = await pool.query('select 1 from finding_events where restaurant_id = $1', [restaurantId])
+      return rows.length === 40
+    }
+    await waitFor('40 events to join a finding', allGrouped, 5_000)
+  } finally {
+    await worker.stop({ graceful: false })
+  }
 })

@@ -7,7 +7,9 @@ import { QUEUES, type AnalyzeJob, type GroupJob } from '@/server/queue'
 
 // New jobs wake a worker at once. Jobs put back after a crash don't, so polling has to find them,
 // and the default of 30 seconds would make recovery slow.
-const polling = { pollingIntervalSeconds: 0.5, notifyPollingIntervalSeconds: 1 }
+// burstWhenBatchFull skips the wait after a job while more are waiting. Without it, a backlog clears
+// only as fast as we poll.
+const polling = { pollingIntervalSeconds: 0.5, notifyPollingIntervalSeconds: 1, burstWhenBatchFull: true }
 
 export async function registerWorkers(boss: PgBoss, ai: Ai) {
   await boss.work<GroupJob>(
