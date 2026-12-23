@@ -3,7 +3,7 @@ import { createAi } from '@/ai'
 import { fakeProvider } from '@/ai/fake'
 import { analysisMessage } from '@/ai/prompts'
 import { AiError, type AiProvider, type AnalysisInput, type Correction } from '@/ai/provider'
-import { checkClaim } from '@/core/claims'
+import { checkClaim, checkDraft } from '@/core/claims'
 import { eventSchema } from '@/core/events'
 import type { Evidence } from '@/core/evidence'
 import { buildFacts, buildUnknowns } from '@/core/facts'
@@ -26,11 +26,27 @@ const inputFor = (events: Evidence[]): AnalysisInput => ({
 const check = (text: string, event_ids: string[] = all) => checkClaim({ text, event_ids }, evidence, timeZone)
 
 describe('checking one claim', () => {
-  it("rejects both unsupported claims in the assignment's own sample finding", () => {
-    const reasons = check('Multiple customers reported missing items during the evening shift.')
-    expect(reasons).toHaveLength(2)
-    expect(reasons[0]).toContain('do not identify customers')
-    expect(reasons[1]).toContain('which shift')
+  it("rejects the two unsupported claims in the assignment's sample finding, and nothing else", () => {
+    // Copied word for word. Every line gets all three events as evidence, as in the assignment.
+    const cite = (text: string) => ({ text, event_ids: all })
+    const finding = {
+      issue: 'Repeated missing items and delivery delays',
+      summary: [cite('Multiple customers reported missing items, including one order delayed by 42 minutes.')],
+      actions: [
+        cite('Review the packaging workflow during the evening shift'),
+        cite('Contact the affected customer'),
+        cite('Check whether delays are concentrated with a specific delivery provider'),
+      ],
+    }
+    const { checked, rejected } = checkDraft(finding, evidence, timeZone)
+    expect(rejected).toEqual([
+      { text: finding.summary[0]!.text, reason: '"customers": the events do not identify customers' },
+      {
+        text: finding.actions[0]!.text,
+        reason: '"evening shift": the events do not say which shift or part of the day this was',
+      },
+    ])
+    expect(checked).toEqual({ issue: finding.issue, summary: [], actions: finding.actions.slice(1) })
   })
 
   it.each([
