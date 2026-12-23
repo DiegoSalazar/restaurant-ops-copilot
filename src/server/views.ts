@@ -1,6 +1,6 @@
 import { maxAttempts } from '@/config'
 import { customerText, eventDetail, type EventType, type OpsEvent } from '@/core/events'
-import { buildFacts, plainIssue, plainSummary } from '@/core/facts'
+import { buildFacts, buildUnknowns, plainIssue, plainSummary } from '@/core/facts'
 import type { Priority } from '@/core/priority'
 import { PROBLEMS, type Problem } from '@/core/problems'
 import { processingState, type AnalysisStatus, type Processing } from '@/core/status'
@@ -76,10 +76,11 @@ export type FindingDetail = FindingSummary & {
   mergedInto: string | null
   previousFindingId: string | null
   lastError: string | null
-  /** Null until an analysis has succeeded. */
+  /** Null until an analysis has succeeded. Empty when none of its sentences passed our checks. */
   summary: CitedText[] | null
   /** Counts worked out in code, for when there is no AI summary. */
   plainSummary: string
+  unknowns: string[]
   actions: ActionView[]
   evidence: EvidenceView[]
   /** The analysis behind the summary, and the failed one after it, if any. */
@@ -224,6 +225,7 @@ export async function getFinding(restaurantId: string, findingId: string): Promi
       lastError: row.last_error,
       summary: ready?.statements ?? null,
       plainSummary: plainSummary(buildFacts(evidence)),
+      unknowns: buildUnknowns(evidence),
       actions: actions.rows,
       evidence: evidence.map(({ event }) => toEvidenceView(event)),
       analysis: ready ? toAnalysisView(ready) : null,

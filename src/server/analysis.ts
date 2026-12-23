@@ -3,7 +3,8 @@ import type { Ai } from '@/ai'
 import { AiError, type Analysis } from '@/ai/provider'
 import { config, maxAttempts } from '@/config'
 import type { Evidence } from '@/core/evidence'
-import { buildFacts } from '@/core/facts'
+import type { Rejection } from '@/core/claims'
+import { buildFacts, buildUnknowns } from '@/core/facts'
 import { transaction, type Client } from './db'
 import { loadEvidence } from './grouping'
 import { notifyChange } from './notify'
@@ -20,16 +21,17 @@ export async function analyzeFinding(boss: PgBoss, ai: Ai, job: AnalyzeJob): Pro
   if (work.kind === 'nothing_to_do') return { done: true }
   if (work.kind === 'already_failed') return { done: false, error: work.error }
 
-  const { version, evidence, handledActions } = work
+  const { version, evidence, timeZone, handledActions } = work
   try {
-    const { output, raw } = await ai.writeAnalysis({ evidence, facts: buildFacts(evidence), handledActions })
-    const known = new Set(evidence.map((e) => e.event.event_id))
+    const result = await ai.writeAnalysis({
+      evidence,
+      facts: buildFacts(evidence),
+      unknowns: buildUnknowns(evidence),
+      timeZone,
+      handledActions,
+    })
 
-    if ([...output.summary, ...output.actions].some((c) => c.event_ids.some((id) => !known.has(id)))) {
-      throw new AiError('AI cited an event that is not part of this finding', false, raw)
-    }
-
-    await saveAnalysis(ai, job, version, output, raw)
+    await saveAnalysis(ai, job, version, result)
 
     return { done: true }
   } catch (error) {
@@ -41,14 +43,14 @@ export async function analyzeFinding(boss: PgBoss, ai: Ai, job: AnalyzeJob): Pro
 type Work =
   | { kind: 'nothing_to_do' }
   | { kind: 'already_failed'; error: string }
-  | { kind: 'analyze'; version: number; evidence: Evidence[]; handledActions: string[] }
+  | { kind: 'analyze'; version: number; evidence: Evidence[]; timeZone: string; handledActions: string[] }
 
 async function startAnalysis(findingId: string): Promise<Work> {
   return transaction(async (client) => {
     // Waits for any grouping change in progress, so we never read evidence that's about to change.
     const { rows } = await client.query(
-      `select state, evidence_version, analyzed_version, analysis_status, last_error
-         from findings where id = $1 for update`,
+      `select f.state, f.evidence_version, f.analyzed_version, f.analysis_status, f.last_error, r.timezone
+         from findings f join restaurants r on r.id = f.restaurant_id where f.id = $1 for update of f`,
       [findingId],
     )
     const finding = rows[0]
@@ -65,12 +67,15 @@ async function startAnalysis(findingId: string): Promise<Work> {
       kind: 'analyze',
       version: finding.evidence_version,
       evidence: await loadEvidence(client, findingId),
+      timeZone: finding.timezone,
       handledActions: handled.rows.map((row) => row.text),
     }
   })
 }
 
-async function saveAnalysis(ai: Ai, job: AnalyzeJob, version: number, output: Analysis, raw: unknown) {
+type Result = { output: Analysis; rejected: Rejection[]; raw: unknown[] }
+
+async function saveAnalysis(ai: Ai, job: AnalyzeJob, version: number, { output, rejected, raw }: Result) {
   await transaction(async (client) => {
     const { rows } = await client.query<{ failed_attempts: number }>(
       `update findings
@@ -84,8 +89,8 @@ async function saveAnalysis(ai: Ai, job: AnalyzeJob, version: number, output: An
 
     await client.query(
       `insert into analyses
-         (finding_id, evidence_version, status, provider, model, attempts, issue, statements, raw_output)
-       values ($1, $2, 'ready', $3, $4, $5, $6, $7, $8)`,
+         (finding_id, evidence_version, status, provider, model, attempts, issue, statements, rejected, raw_output)
+       values ($1, $2, 'ready', $3, $4, $5, $6, $7, $8, $9)`,
       [
         job.findingId,
         version,
@@ -94,6 +99,7 @@ async function saveAnalysis(ai: Ai, job: AnalyzeJob, version: number, output: An
         rows[0].failed_attempts + 1,
         output.issue,
         JSON.stringify(output.summary),
+        JSON.stringify(rejected),
         JSON.stringify(raw),
       ],
     )

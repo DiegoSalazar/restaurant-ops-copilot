@@ -17,9 +17,15 @@ export type Analysis = z.infer<typeof analysisSchema>
 export type AnalysisInput = {
   evidence: Evidence[]
   facts: Facts
+  /** Things the AI must not state, because no event supports them. */
+  unknowns: string[]
+  timeZone: string
   /** Actions the manager already handled, so the AI doesn't suggest them again. */
   handledActions: string[]
 }
+
+/** Sent with a second request: the AI's previous answer, and what our code found wrong with it. */
+export type Correction = { previous: unknown; problems: string[] }
 
 /**
  * The only thing the rest of the app knows about an AI vendor. Providers return whatever the
@@ -31,7 +37,7 @@ export interface AiProvider {
   /** True for the scripted stand-in, so the UI can label its output. */
   readonly simulated: boolean
   readText(text: string, signal: AbortSignal): Promise<unknown>
-  writeAnalysis(input: AnalysisInput, signal: AbortSignal): Promise<unknown>
+  writeAnalysis(input: AnalysisInput, signal: AbortSignal, correction?: Correction): Promise<unknown>
 }
 
 export class AiError extends Error {
@@ -44,5 +50,12 @@ export class AiError extends Error {
   ) {
     super(message)
     this.name = 'AiError'
+  }
+}
+
+/** The answer had the wrong shape. Worth one repair request before the attempt counts as failed. */
+export class MalformedOutputError extends AiError {
+  constructor(rawOutput: unknown) {
+    super('AI returned output in the wrong shape', false, rawOutput)
   }
 }

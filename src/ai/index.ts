@@ -1,7 +1,17 @@
 import type { z } from 'zod'
 import { config } from '@/config'
+import { checkDraft } from '@/core/claims'
 import { fakeProvider } from './fake'
-import { AiError, analysisSchema, readingSchema, type AiProvider, type AnalysisInput } from './provider'
+import {
+  AiError,
+  analysisSchema,
+  MalformedOutputError,
+  readingSchema,
+  type AiProvider,
+  type Analysis,
+  type AnalysisInput,
+  type Correction,
+} from './provider'
 
 /** Runs one provider call with a hard time limit and refuses output of the wrong shape. */
 async function call<T>(schema: z.ZodType<T>, run: (signal: AbortSignal) => Promise<unknown>) {
@@ -21,16 +31,47 @@ async function call<T>(schema: z.ZodType<T>, run: (signal: AbortSignal) => Promi
     throw new AiError(error instanceof Error ? error.message : String(error))
   }
   const parsed = schema.safeParse(raw)
-  if (!parsed.success) throw new AiError('AI returned output in the wrong shape', false, raw)
+  if (!parsed.success) throw new MalformedOutputError(raw)
   return { output: parsed.data, raw }
+}
+
+/**
+ * One attempt: ask, repair the shape once if needed, then check every claim. Claims that fail get
+ * one rewrite. Whatever still fails is dropped, and all rejections are kept for the manager to see.
+ */
+async function writeCheckedAnalysis(provider: AiProvider, input: AnalysisInput) {
+  const ask = (correction?: Correction) =>
+    call(analysisSchema, (signal) => provider.writeAnalysis(input, signal, correction))
+  const check = (output: Analysis) => checkDraft(output, input.evidence, input.timeZone)
+
+  const first = await ask().catch((error) => {
+    if (!(error instanceof MalformedOutputError)) throw error
+    return ask({ previous: error.rawOutput, problems: [error.message] })
+  })
+  const draft = check(first.output)
+  if (!draft.rejected.length) return { output: draft.checked, rejected: [], raw: [first.raw] }
+
+  const problems = draft.rejected.map(({ text, reason }) => `"${text}" was rejected: ${reason}`)
+  try {
+    const second = await ask({ previous: first.output, problems })
+    const rewrite = check(second.output)
+    return {
+      output: rewrite.checked,
+      rejected: [...draft.rejected, ...rewrite.rejected],
+      raw: [first.raw, second.raw],
+    }
+  } catch (error) {
+    // The first answer was usable apart from the rejected claims, so keep the rest of it.
+    if (!(error instanceof AiError)) throw error
+    return { output: draft.checked, rejected: draft.rejected, raw: [first.raw] }
+  }
 }
 
 export function createAi(provider: AiProvider = fakeProvider) {
   return {
     provider,
     readText: (text: string) => call(readingSchema, (signal) => provider.readText(text, signal)),
-    writeAnalysis: (input: AnalysisInput) =>
-      call(analysisSchema, (signal) => provider.writeAnalysis(input, signal)),
+    writeAnalysis: (input: AnalysisInput) => writeCheckedAnalysis(provider, input),
   }
 }
 export type Ai = ReturnType<typeof createAi>

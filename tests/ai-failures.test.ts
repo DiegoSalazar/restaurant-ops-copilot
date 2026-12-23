@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { fakeProvider } from '@/ai/fake'
 import { AiError, type AiProvider, type AnalysisInput } from '@/ai/provider'
 import { pool } from '@/server/db'
+import { getFinding } from '@/server/views'
 import { newRestaurant, openFindings, sampleFor, send, startWorker, waitFor, waitForGrouped, waitForSettled } from './harness'
 
 let boss: PgBoss
@@ -54,7 +55,8 @@ describe('when the AI misbehaves', () => {
     const restaurantId = await newRestaurant()
     await send(boss, restaurantId, sampleFor(restaurantId)[0])
     const finding = await waitForFailed(restaurantId)
-    expect(calls).toBe(3)
+    // Three attempts, each with one repair request.
+    expect(calls).toBe(6)
     expect(finding).toMatchObject({
       event_ids: ['evt_1001'],
       priority: 'high',
@@ -64,6 +66,24 @@ describe('when the AI misbehaves', () => {
     await waitFor('the dead letter', async () => (await deadLetters(finding.id)) === 1)
     const { rows } = await pool.query('select status from events where restaurant_id = $1', [restaurantId])
     expect(rows).toEqual([{ status: 'failed' }])
+  })
+
+  it('falls back to plain counts when none of the AI’s claims pass, and records why', async () => {
+    behavior = async () => {
+      const claim = { text: 'Multiple customers complained in the evening shift.', event_ids: ['evt_1001'] }
+      return { issue: 'Late deliveries', summary: [claim], actions: [claim] }
+    }
+    const restaurantId = await newRestaurant()
+    await send(boss, restaurantId, sampleFor(restaurantId)[0])
+    const [finding] = await waitForSettled(restaurantId)
+    const detail = await getFinding(restaurantId, finding.id)
+    expect(detail).toMatchObject({
+      processing: 'ready',
+      summary: [],
+      actions: [],
+      plainSummary: '1 event for late deliveries, longest delay 42 minutes.',
+    })
+    expect(detail!.analysis!.rejected[0]!.reason).toContain('do not identify customers')
   })
 
   it('does not retry an error that retrying cannot fix', async () => {

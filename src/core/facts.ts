@@ -1,9 +1,11 @@
 import type { Evidence } from './evidence'
+import { isCustomerReport } from './events'
 import { longestDelay, reportsByProblem } from './priority'
 import { PROBLEM_LABELS, PROBLEMS, type Problem } from './problems'
 
 export type Facts = {
   eventCount: number
+  customerReports: number
   orders: string[]
   longestDelayMinutes: number
   problems: { problem: Problem; label: string; eventIds: string[]; customerReports: number }[]
@@ -14,6 +16,7 @@ export function buildFacts(evidence: Evidence[]): Facts {
   const reports = reportsByProblem(evidence)
   return {
     eventCount: evidence.length,
+    customerReports: evidence.filter(({ event }) => isCustomerReport(event)).length,
     orders: [...new Set(evidence.flatMap(({ event }) => ('order_id' in event && event.order_id ? [String(event.order_id)] : [])))],
     longestDelayMinutes: longestDelay(evidence),
     problems: PROBLEMS.map((problem) => ({
@@ -23,6 +26,21 @@ export function buildFacts(evidence: Evidence[]): Facts {
       customerReports: reports.get(problem) ?? 0,
     })).filter((p) => p.eventIds.length > 0),
   }
+}
+
+/** What a manager might assume but the events don't say. Shown on the page and given to the AI. */
+export function buildUnknowns(evidence: Evidence[]): string[] {
+  const { customerReports, problems } = buildFacts(evidence)
+  const unknowns = ['Which shift was working. Events only carry a time.']
+  if (problems.some((p) => p.problem === 'late_delivery')) {
+    unknowns.unshift('Which delivery provider was involved, unless an event below names one.')
+  }
+  if (customerReports > 1) {
+    unknowns.unshift(`Whether the ${customerReports} customer reports came from different people.`)
+  } else if (customerReports === 1) {
+    unknowns.unshift('Who the customer is, or whether they have reported problems before.')
+  }
+  return unknowns
 }
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)

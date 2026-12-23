@@ -77,12 +77,16 @@ export function FindingPanel({ finding, timezone, act }: Props) {
             ))}
           </ul>
         ) : (
-          <Muted>{failed ? 'No recommendations, because the analysis failed.' : 'No recommendations yet.'}</Muted>
+          <Muted>{noActions(finding)}</Muted>
         )}
       </Section>
 
       <Section title="What we can't confirm">
-        <Muted>Not checked yet.</Muted>
+        <ul className="list-disc space-y-1 pl-5 text-sm">
+          {finding.unknowns.map((unknown) => (
+            <li key={unknown}>{unknown}</li>
+          ))}
+        </ul>
       </Section>
 
       <Section title="Evidence">
@@ -103,6 +107,11 @@ const Section = ({ title, children }: { title: string; children: ReactNode }) =>
 
 const Muted = ({ children }: { children: ReactNode }) => <p className="text-sm text-muted-foreground">{children}</p>
 
+function noActions(finding: FindingDetail) {
+  if (finding.processing === 'failed') return 'No recommendations, because the analysis failed.'
+  return finding.summary ? 'None of the AI’s recommendations passed our checks.' : 'No recommendations yet.'
+}
+
 type SummaryProps = { finding: FindingDetail; cite: (eventIds: string[]) => ReactNode }
 
 function Summary({ finding, cite }: SummaryProps) {
@@ -122,6 +131,12 @@ function Summary({ finding, cite }: SummaryProps) {
       )}
       {(finding.processing === 'updating' || finding.processing === 'retrying') && (
         <p className="text-sm text-blue-700">New evidence arrived. This is the previous summary.</p>
+      )}
+      {finding.summary.length === 0 && (
+        <>
+          <p>{finding.plainSummary}</p>
+          <Muted>Counted from the events, because none of the AI’s sentences passed our checks.</Muted>
+        </>
       )}
       <p>
         {finding.summary.map((sentence, index) => (
@@ -256,7 +271,9 @@ function HowThisWasMade({ finding, timezone }: { finding: FindingDetail; timezon
     <details className="rounded-lg border p-3 text-sm">
       <summary className="cursor-pointer font-medium">How this was made</summary>
       <div className="mt-3 space-y-4">
-        <Muted>Code grouped the events, set the priority and checked that every cited event belongs here.</Muted>
+        <Muted>
+          Code grouped the events, set the priority and checked every sentence against the events it cites.
+        </Muted>
         {analysis && <AnalysisRecord title="Current summary" analysis={analysis} timezone={timezone} />}
         {failure && <AnalysisRecord title="Last failed analysis" analysis={failure} timezone={timezone} />}
         {!analysis && !failure && <Muted>No analysis has finished yet.</Muted>}
@@ -279,7 +296,7 @@ function AnalysisRecord({ title, analysis, timezone }: RecordProps) {
       {analysis.error && <p className="text-red-700">{analysis.error}</p>}
       {analysis.rejected.map((claim, index) => (
         <p key={index}>
-          Rejected: “{claim.text}” ({claim.reason})
+          Rejected: “{claim.text}” Reason: {claim.reason}.
         </p>
       ))}
       {analysis.rawOutput !== null && (
