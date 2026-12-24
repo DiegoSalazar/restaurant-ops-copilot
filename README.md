@@ -232,6 +232,6 @@ They run the real queue on real Postgres, with only the AI scripted. The failure
 
 Claude interviewed me about the design, and I made the decisions. Claude wrote most of the code in stages, and I ran, reviewed and tested each one. I overruled it on scope, for example by supporting every event type the assignment lists instead of the sample's three.
 
-**Build time:** about 5.5 hours, not counting breaks. Planning took about 20 more minutes.
+**Build time:** between 5.5 and 6 hours, not counting breaks. Planning took about 20 more minutes.
 
 **Credits:** Sauce's logo, favicon and colors come from getsauce.com and are used only for this assignment. The restaurant logos are made up. The Ops Copilot lettering is drawn from [Alfa Slab One](https://fonts.google.com/specimen/Alfa+Slab+One), an open-licensed font.
