@@ -19,6 +19,7 @@ afterEach(() => setAiFailure(null))
 
 const evidence: Evidence[] = sample.map((event) => ({ event: eventSchema.parse(event), problems: [] }))
 const input: AnalysisInput = {
+  restaurantId: 'rest_test',
   evidence,
   facts: buildFacts(evidence),
   unknowns: [],

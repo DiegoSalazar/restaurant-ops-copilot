@@ -2,12 +2,13 @@ import type { PgBoss } from 'pg-boss'
 import { eventSchema } from '@/core/events'
 import { transaction } from './db'
 import { notifyChange } from './notify'
-import { enqueueGrouping } from './queue'
+import { enqueueGrouping, queueIsFull } from './queue'
 
 export type IngestResult =
   | { status: 'accepted' | 'duplicate' | 'conflict'; eventId: string }
   | { status: 'invalid'; errors: { field: string; message: string }[] }
   | { status: 'unknown_restaurant' }
+  | { status: 'busy' }
 
 export async function ingestEvent(boss: PgBoss, restaurantId: string, body: unknown): Promise<IngestResult> {
   const parsed = eventSchema.safeParse(body)
@@ -28,6 +29,8 @@ export async function ingestEvent(boss: PgBoss, restaurantId: string, body: unkn
   return transaction(async (client) => {
     const restaurant = await client.query('select 1 from restaurants where id = $1', [restaurantId])
     if (!restaurant.rowCount) return { status: 'unknown_restaurant' }
+
+    if (await queueIsFull(client)) return { status: 'busy' }
 
     // The primary key decides who is first, even when copies arrive at the same instant.
     const inserted = await client.query(

@@ -1,6 +1,6 @@
 import type { PgBoss } from 'pg-boss'
 import type { Ai } from '@/ai'
-import { AiError, type AiProvider, type Analysis } from '@/ai/provider'
+import { AiError, AiLimitError, type AiProvider, type Analysis } from '@/ai/provider'
 import { config, maxAttempts } from '@/config'
 import type { Evidence } from '@/core/evidence'
 import type { Rejection } from '@/core/claims'
@@ -24,6 +24,7 @@ export async function analyzeFinding(boss: PgBoss, ai: Ai, job: AnalyzeJob): Pro
   const { version, evidence, eventIds, timeZone, handledActions } = work
   try {
     const result = await ai.writeAnalysis({
+      restaurantId: job.restaurantId,
       evidence,
       facts: buildFacts(evidence),
       unknowns: buildUnknowns(evidence),
@@ -36,6 +37,12 @@ export async function analyzeFinding(boss: PgBoss, ai: Ai, job: AnalyzeJob): Pro
     return { done: true }
   } catch (error) {
     if (!(error instanceof AiError)) throw error
+    if (error instanceof AiLimitError && error.unit === 'minute') {
+      // Nothing went wrong, so this doesn't use up an attempt. Wait for the next minute.
+      const secondsLeft = 60 - new Date().getSeconds()
+      await transaction((client) => enqueueAnalysis(boss, client, job, secondsLeft))
+      return { done: true }
+    }
     return recordFailure(boss, ai, job, version, error)
   }
 }

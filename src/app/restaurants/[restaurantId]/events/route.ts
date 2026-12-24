@@ -30,6 +30,11 @@ export async function POST(request: Request, { params }: Context) {
         },
         { status: 409 },
       )
+    case 'busy':
+      return Response.json(
+        { status: 'busy', message: 'Too many events are waiting. Send this one again later.' },
+        { status: 429, headers: { 'retry-after': '10' } },
+      )
     case 'invalid':
       return Response.json(result, { status: 400 })
     case 'unknown_restaurant':

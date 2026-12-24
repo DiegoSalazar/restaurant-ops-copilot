@@ -40,11 +40,19 @@ export const config = {
   aiRequestOptions: jsonObject('AI_REQUEST_OPTIONS'),
   aiTimeoutMs: number('AI_TIMEOUT_MS', 20_000),
 
+  /** Shared by all workers. They don't apply to the scripted AI, which costs nothing. */
+  aiCallsPerMinute: number('AI_CALLS_PER_MINUTE', 60),
+  /** For each restaurant. A summary takes two calls, or up to five if claims are rejected. */
+  aiCallsPerDay: number('AI_CALLS_PER_DAY', 1000),
+
   /** AI calls one worker process runs at once, and the share one restaurant can take. */
   analysisConcurrency: number('ANALYSIS_CONCURRENCY', 4),
   analysisPerRestaurant: number('ANALYSIS_PER_RESTAURANT', 2),
   groupingConcurrency: number('GROUPING_CONCURRENCY', 8),
   groupingPerRestaurant: number('GROUPING_PER_RESTAURANT', 4),
+
+  /** Refuse new events beyond this many waiting. High enough to hold the whole 100,000-event spike. */
+  maxWaitingEvents: number('MAX_WAITING_EVENTS', 100_000),
 
   /** The dashboard says so when a job has been ready to run for longer than this. */
   behindAfterSeconds: 10,

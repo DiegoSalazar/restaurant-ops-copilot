@@ -13,6 +13,9 @@ import {
   type Correction,
 } from './provider'
 
+/** Called before each request to a real AI. Throws when a limit is reached. */
+type Reserve = (restaurantId: string, call: 'read' | 'write') => Promise<void>
+
 /** Runs one provider call with a hard time limit and refuses output of the wrong shape. */
 async function call<T>(schema: z.ZodType<T>, run: (signal: AbortSignal) => Promise<unknown>) {
   const signal = AbortSignal.timeout(config.aiTimeoutMs)
@@ -40,9 +43,11 @@ async function call<T>(schema: z.ZodType<T>, run: (signal: AbortSignal) => Promi
  * one rewrite. Whatever still fails is dropped, and all rejections are kept for the manager to see.
  * The result says which provider wrote it.
  */
-async function writeCheckedAnalysis(provider: AiProvider, input: AnalysisInput) {
-  const ask = (correction?: Correction) =>
-    call(analysisSchema, (signal) => provider.writeAnalysis(input, signal, correction))
+async function writeCheckedAnalysis(provider: AiProvider, reserve: Reserve, input: AnalysisInput) {
+  const ask = async (correction?: Correction) => {
+    await reserve(input.restaurantId, 'write')
+    return call(analysisSchema, (signal) => provider.writeAnalysis(input, signal, correction))
+  }
   const check = (output: Analysis) => checkDraft(output, input.evidence, input.timeZone)
 
   const first = await ask().catch((error) => {
@@ -69,11 +74,18 @@ async function writeCheckedAnalysis(provider: AiProvider, input: AnalysisInput) 
   }
 }
 
-export function createAi(provider: AiProvider = fakeProvider) {
+export function createAi(provider: AiProvider = fakeProvider, limit?: Reserve) {
+  // The scripted AI is free, so it has no limits.
+  const reserve: Reserve = async (...args) => {
+    if (!provider.simulated) await limit?.(...args)
+  }
   return {
     provider,
-    readText: (text: string) => call(readingSchema, (signal) => provider.readText(text, signal)),
-    writeAnalysis: (input: AnalysisInput) => writeCheckedAnalysis(provider, input),
+    async readText(restaurantId: string, text: string) {
+      await reserve(restaurantId, 'read')
+      return call(readingSchema, (signal) => provider.readText(text, signal))
+    },
+    writeAnalysis: (input: AnalysisInput) => writeCheckedAnalysis(provider, reserve, input),
   }
 }
 export type Ai = ReturnType<typeof createAi>

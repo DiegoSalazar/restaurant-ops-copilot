@@ -18,7 +18,7 @@ export async function groupEvent(boss: PgBoss, ai: Ai, { restaurantId, eventId }
   if (!event) return
 
   // The AI call happens before the lock, so a slow model never blocks a restaurant.
-  const { problems, source } = await readProblems(ai, event)
+  const { problems, source } = await readProblems(ai, restaurantId, event)
 
   await transaction(async (client) => {
     // One grouping change per restaurant at a time. Released when the transaction ends.
@@ -77,14 +77,18 @@ async function startProcessing(restaurantId: string, eventId: string): Promise<O
   })
 }
 
-async function readProblems(ai: Ai, event: OpsEvent): Promise<{ problems: Problem[]; source: ProblemSource }> {
+async function readProblems(
+  ai: Ai,
+  restaurantId: string,
+  event: OpsEvent,
+): Promise<{ problems: Problem[]; source: ProblemSource }> {
   const known = structuredProblems(event)
   const text = customerText(event)
 
   if (!text) return { problems: known, source: 'structured' }
 
   try {
-    const { output } = await ai.readText(text)
+    const { output } = await ai.readText(restaurantId, text)
     return { problems: [...new Set([...known, ...output.problems])], source: 'ai' }
   } catch (error) {
     console.warn(`[group] AI could not read ${event.event_id}, using keywords:`, (error as Error).message)

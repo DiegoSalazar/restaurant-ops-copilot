@@ -15,6 +15,7 @@ export type Reading = z.infer<typeof readingSchema>
 export type Analysis = z.infer<typeof analysisSchema>
 
 export type AnalysisInput = {
+  restaurantId: string
   evidence: Evidence[]
   facts: Facts
   /** Things the AI must not state, because no event supports them. */
@@ -57,6 +58,16 @@ export class AiError extends Error {
 export class MalformedOutputError extends AiError {
   constructor(rawOutput: unknown) {
     super('AI returned output in the wrong shape', false, rawOutput)
+  }
+}
+
+/** Our own limit refused the call. The minute passes by itself, but a spent day can't be retried. */
+export class AiLimitError extends AiError {
+  constructor(
+    message: string,
+    readonly unit: 'minute' | 'day',
+  ) {
+    super(message, unit === 'day')
   }
 }
 

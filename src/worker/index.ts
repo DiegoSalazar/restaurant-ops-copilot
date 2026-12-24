@@ -1,5 +1,6 @@
 import { createAi } from '@/ai'
 import { selectProvider } from '@/ai/select'
+import { reserveAiCall } from '@/server/ai-limits'
 import { pool } from '@/server/db'
 import { createBoss } from '@/server/queue'
 import { withSimulator } from '@/server/simulator'
@@ -7,7 +8,7 @@ import { registerWorkers } from './worker'
 
 const boss = createBoss('worker')
 await boss.start()
-const ai = withSimulator(createAi(selectProvider()))
+const ai = withSimulator(createAi(selectProvider(), reserveAiCall))
 await registerWorkers(boss, ai)
 console.log(`[worker] ready, using ${ai.provider.name}/${ai.provider.model}`)
 

@@ -17,6 +17,7 @@ const [delay, complaint, review] = ['evt_1001', 'evt_1002', 'evt_1003'] as const
 const all = [delay, complaint, review]
 
 const inputFor = (events: Evidence[]): AnalysisInput => ({
+  restaurantId: 'rest_test',
   evidence: events,
   facts: buildFacts(events),
   unknowns: buildUnknowns(events),
