@@ -3,15 +3,16 @@ import { customerText } from './events'
 import { buildFacts, plainIssue } from './facts'
 
 /**
- * Checks what the AI wrote against the events it cites. This is code, not a second opinion from an
- * AI, so the same sentence always gets the same answer.
+ * Checks what the AI wrote against the events it cites. This is code, so the same sentence always
+ * gets the same answer.
  *
  * Known limits: it checks that a number is in the evidence, not that it's used for the right thing,
- * and it finds unknowns with word lists, so an unusual wording can get through.
+ * and it finds unknowns with word lists, so an unusual wording can get through. That's why a second
+ * AI call reads whatever passes. See judge() in src/ai/index.ts.
  */
 export type Claim = { text: string; event_ids: string[] }
 export type Rejection = { text: string; reason: string }
-type Draft = { issue: string; summary: Claim[]; actions: Claim[] }
+export type Draft = { issue: string; summary: Claim[]; actions: Claim[] }
 
 const UNKNOWNS = [
   {
@@ -34,17 +35,28 @@ const UNKNOWNS = [
   },
 ]
 
-export function checkDraft(draft: Draft, evidence: Evidence[], timeZone: string) {
+export const checkDraft = (draft: Draft, evidence: Evidence[], timeZone: string) =>
+  removeRejected(draft, evidence, (claim) => checkClaim(claim, evidence, timeZone))
+
+/** A title has no citations of its own, so it's checked against everything. */
+export const titleClaim = (draft: Draft, evidence: Evidence[]): Claim => ({
+  text: draft.issue,
+  event_ids: evidence.map((e) => e.event.event_id),
+})
+
+/** The title to use when the AI's own can't be. */
+export const safeTitle = (evidence: Evidence[]) => plainIssue(buildFacts(evidence).problems.map((p) => p.problem))
+
+/** Drops every claim there's a reason against, and keeps a record of it. */
+export function removeRejected(draft: Draft, evidence: Evidence[], reasonsAgainst: (claim: Claim) => string[]) {
   const rejected: Rejection[] = []
   const passes = (claim: Claim) => {
-    const reasons = checkClaim(claim, evidence, timeZone)
+    const reasons = reasonsAgainst(claim)
     if (reasons.length) rejected.push({ text: claim.text, reason: reasons.join('; ') })
     return !reasons.length
   }
-  // A title has no citations of its own, so it's checked against everything.
-  const title = { text: draft.issue, event_ids: evidence.map((e) => e.event.event_id) }
   const checked: Draft = {
-    issue: passes(title) ? draft.issue : plainIssue(buildFacts(evidence).problems.map((p) => p.problem)),
+    issue: passes(titleClaim(draft, evidence)) ? draft.issue : safeTitle(evidence),
     summary: draft.summary.filter(passes),
     actions: draft.actions.filter(passes),
   }

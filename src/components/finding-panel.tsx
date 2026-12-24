@@ -336,7 +336,8 @@ function HowThisWasMade({ finding, timezone }: { finding: FindingDetail; timezon
       <summary className="cursor-pointer font-medium">How this was made</summary>
       <div className="mt-3 space-y-4">
         <Muted>
-          Code grouped the events, set the priority and checked every sentence against the events it cites.
+          Code grouped the events, set the priority and checked every sentence against the events it cites. A second AI
+          call then checked what code can’t, such as what a number stands for.
         </Muted>
         {analysis && <AnalysisRecord title="Current summary" analysis={analysis} timezone={timezone} />}
         {failure && <AnalysisRecord title="Last failed analysis" analysis={failure} timezone={timezone} />}
@@ -358,6 +359,9 @@ function AnalysisRecord({ title, analysis, timezone }: RecordProps) {
         {plural(analysis.attempts, 'attempt')}, {formatTime(analysis.createdAt, timezone)}
       </p>
       {analysis.error && <p className="text-red-300">{analysis.error}</p>}
+      {!analysis.error && !analysis.judged && (
+        <p className="text-amber-300">The second AI check didn’t run for this summary, so only code checked it.</p>
+      )}
       {analysis.rejected.map((claim, index) => (
         <p key={index}>
           Rejected: “{claim.text}” Reason: {claim.reason}.

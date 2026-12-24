@@ -96,7 +96,7 @@ async function startAnalysis(findingId: string): Promise<Work> {
   })
 }
 
-type Result = { provider: AiProvider; output: Analysis; rejected: Rejection[]; raw: unknown[] }
+type Result = { provider: AiProvider; output: Analysis; rejected: Rejection[]; judged: boolean; raw: unknown[] }
 
 /**
  * If evidence arrived during the AI call, this summary is already a little old. It's saved anyway, and
@@ -107,7 +107,7 @@ async function saveAnalysis(
   job: AnalyzeJob,
   version: number,
   eventIds: string[],
-  { provider, output, rejected, raw }: Result,
+  { provider, output, rejected, judged, raw }: Result,
 ) {
   await transaction(async (client) => {
     const { rows } = await client.query<{ failed_attempts: number }>(
@@ -124,8 +124,8 @@ async function saveAnalysis(
 
     await client.query(
       `insert into analyses
-         (finding_id, evidence_version, status, provider, model, attempts, issue, statements, rejected, raw_output)
-       values ($1, $2, 'ready', $3, $4, $5, $6, $7, $8, $9)`,
+         (finding_id, evidence_version, status, provider, model, attempts, issue, statements, rejected, raw_output, judged)
+       values ($1, $2, 'ready', $3, $4, $5, $6, $7, $8, $9, $10)`,
       [
         job.findingId,
         version,
@@ -136,6 +136,7 @@ async function saveAnalysis(
         JSON.stringify(output.summary),
         JSON.stringify(rejected),
         JSON.stringify(raw),
+        judged,
       ],
     )
     await replaceOpenActions(client, job.findingId, output.actions)

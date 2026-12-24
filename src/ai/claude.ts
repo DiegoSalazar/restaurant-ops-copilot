@@ -1,8 +1,8 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod'
 import type { z } from 'zod'
-import { AiError, analysisSchema, isTemporary, parseJson, readingSchema, type AiProvider } from './provider'
-import { ANALYSIS_PROMPT, analysisMessage, READING_PROMPT, readingMessage } from './prompts'
+import { AiError, analysisSchema, isTemporary, parseJson, readingSchema, verdictsSchema, type AiProvider } from './provider'
+import { ANALYSIS_PROMPT, analysisMessage, JUDGE_PROMPT, judgeMessage, READING_PROMPT, readingMessage } from './prompts'
 
 type Client = { messages: Pick<Anthropic['messages'], 'create'> }
 
@@ -11,13 +11,20 @@ export function createClaudeProvider(
   apiKey: string,
   model = 'claude-opus-5-6',
   client: Client = new Anthropic({ apiKey, maxRetries: 0 }),
+  judgeModel = model,
 ): AiProvider {
   /** The model gets no tools, so the worst a hostile message can do is produce bad text. */
-  async function ask(system: string, content: string, schema: z.ZodType, signal: AbortSignal): Promise<unknown> {
+  async function ask(
+    system: string,
+    content: string,
+    schema: z.ZodType,
+    signal: AbortSignal,
+    askModel = model,
+  ): Promise<unknown> {
     const response = await client.messages
       .create(
         {
-          model,
+          model: askModel,
           max_tokens: 16_000,
           system,
           messages: [{ role: 'user', content }],
@@ -41,6 +48,8 @@ export function createClaudeProvider(
     readText: (text, signal) => ask(READING_PROMPT, readingMessage(text), readingSchema, signal),
     writeAnalysis: (input, signal, correction) =>
       ask(ANALYSIS_PROMPT, analysisMessage(input, correction), analysisSchema, signal),
+    judgeClaims: (claims, input, signal) =>
+      ask(JUDGE_PROMPT, judgeMessage(claims, input), verdictsSchema, signal, judgeModel),
   }
 }
 

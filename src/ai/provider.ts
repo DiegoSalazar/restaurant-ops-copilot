@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { Claim } from '@/core/claims'
 import type { Evidence } from '@/core/evidence'
 import type { Facts } from '@/core/facts'
 import { PROBLEMS } from '@/core/problems'
@@ -10,6 +11,10 @@ export const analysisSchema = z.object({
   issue: z.string().trim().min(1).max(120),
   summary: z.array(citedText).min(1).max(5),
   actions: z.array(citedText).min(1).max(4),
+})
+/** An objection has to quote the words it's about. Code checks that they're really there. */
+export const verdictsSchema = z.object({
+  verdicts: z.array(z.object({ claim: z.number().int(), unsupported_words: z.string().max(500), reason: z.string().max(500) })),
 })
 export type Reading = z.infer<typeof readingSchema>
 export type Analysis = z.infer<typeof analysisSchema>
@@ -39,6 +44,8 @@ export interface AiProvider {
   readonly simulated: boolean
   readText(text: string, signal: AbortSignal): Promise<unknown>
   writeAnalysis(input: AnalysisInput, signal: AbortSignal, correction?: Correction): Promise<unknown>
+  /** Decides for each claim whether the events it cites support it. */
+  judgeClaims(claims: Claim[], input: AnalysisInput, signal: AbortSignal): Promise<unknown>
 }
 
 export class AiError extends Error {

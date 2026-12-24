@@ -76,6 +76,8 @@ export type AnalysisView = {
   model: string
   attempts: number
   rejected: { text: string; reason: string }[]
+  /** False when only code checked the claims, because the second AI check failed. */
+  judged: boolean
   rawOutput: unknown
   error: string | null
   createdAt: string
@@ -215,6 +217,7 @@ type AnalysisRow = {
   model: string
   attempts: number
   rejected: AnalysisView['rejected']
+  judged: boolean
   raw_output: unknown
   error: string | null
   created_at: Date
@@ -272,6 +275,7 @@ const toAnalysisView = (row: AnalysisRow): AnalysisView => ({
   model: row.model,
   attempts: row.attempts,
   rejected: row.rejected,
+  judged: row.judged,
   rawOutput: row.raw_output,
   error: row.error,
   createdAt: row.created_at.toISOString(),

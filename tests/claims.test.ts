@@ -79,12 +79,12 @@ describe('checking one claim', () => {
     expect(check(text, ids)).toHaveLength(1)
   })
 
-  // Not what we want, but true today. The README lists these, so a better check should update both.
+  // Not what we want, but code can't tell. The second AI check is there for these.
   it.each([
     ['Items were missing from 42 orders.', all], // 42 is the delay in minutes.
     ['Several people reported missing items.', [complaint, review]], // It could be one person.
     ['The kitchen was understaffed.', [complaint]], // No event says so.
-  ])('known limit, wrongly accepts: %s', (text, ids) => {
+  ])('known limit of the code checks, wrongly accepts: %s', (text, ids) => {
     expect(check(text, ids)).toEqual([])
   })
 
@@ -92,6 +92,71 @@ describe('checking one claim', () => {
     const event = eventSchema.parse({ ...sample[1], message: 'DoorDash said the evening shift lost my order.' })
     const claim = { text: 'A customer says DoorDash blamed the evening shift.', event_ids: [complaint] }
     expect(checkClaim(claim, [{ event, problems: [] }], timeZone)).toEqual([])
+  })
+})
+
+describe('the second AI check', () => {
+  const kept = { text: 'Two reports mention missing items.', event_ids: [complaint, review] }
+  // Code accepts this one. See the known limits above.
+  const wrong = { text: 'The kitchen was understaffed.', event_ids: [complaint] }
+  const draft = { issue: 'Staffing and missing items', summary: [kept, wrong], actions: [kept] }
+
+  /** An AI that always writes this draft, and judges it like this. */
+  function judged(judgeClaims: AiProvider['judgeClaims']) {
+    const corrections: (Correction | undefined)[] = []
+    const provider: AiProvider = {
+      ...fakeProvider,
+      judgeClaims,
+      async writeAnalysis(_input, _signal, correction) {
+        corrections.push(correction)
+        return draft
+      },
+    }
+    return { run: () => createAi(provider).writeAnalysis(inputFor(evidence)), corrections }
+  }
+  const reject = (text: string, words: string): AiProvider['judgeClaims'] => async (claims) => ({
+    verdicts: claims.map((claim, index) => ({
+      claim: index + 1,
+      unsupported_words: claim.text === text ? words : '',
+      reason: 'No event says so.',
+    })),
+  })
+
+  it('removes what code missed, after asking for a rewrite with the reason', async () => {
+    const { run, corrections } = judged(reject(wrong.text, 'understaffed'))
+    const result = await run()
+    expect(result).toMatchObject({ judged: true, output: { ...draft, summary: [kept] } })
+    expect(result.rejected[0]).toEqual({ text: wrong.text, reason: '"understaffed": No event says so (second AI check)' })
+    expect(corrections[1]!.problems[0]).toContain('No event says so')
+  })
+
+  it('replaces a title it rejects with a plain one', async () => {
+    expect((await judged(reject(draft.issue, 'Staffing')).run()).output.issue).toBe('Late deliveries and missing items')
+  })
+
+  it('is ignored when it objects to words that are not in the claim', async () => {
+    expect(await judged(reject(wrong.text, 'overworked')).run()).toMatchObject({ judged: true, output: draft, rejected: [] })
+  })
+
+  it('only sees claims that passed the code checks, so it cannot bring one back', async () => {
+    const seen: string[] = []
+    const provider: AiProvider = {
+      ...fakeProvider,
+      writeAnalysis: async () => ({ ...draft, summary: [{ ...kept, text: 'Three customers complained.' }] }),
+      judgeClaims: async (claims) => {
+        seen.push(...claims.map((claim) => claim.text))
+        return { verdicts: [] }
+      },
+    }
+    expect((await createAi(provider).writeAnalysis(inputFor(evidence))).output.summary).toEqual([])
+    expect(seen).not.toContain('Three customers complained.')
+  })
+
+  it.each([
+    ['is down', async () => Promise.reject(new AiError('503 from provider'))],
+    ['answers in the wrong shape', async () => 'Looks good to me!'],
+  ])('leaves the code checks in charge when it %s, and says so', async (_when, judgeClaims) => {
+    expect(await judged(judgeClaims).run()).toMatchObject({ judged: false, output: draft, rejected: [] })
   })
 })
 

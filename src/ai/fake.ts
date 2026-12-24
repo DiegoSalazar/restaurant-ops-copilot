@@ -44,4 +44,9 @@ export const fakeProvider: AiProvider = {
     const open = analysis.actions.filter((a) => !handledActions.includes(a.text))
     return { ...analysis, actions: open.length ? open : analysis.actions }
   },
+
+  /** Has no opinion, so only the code checks count. */
+  async judgeClaims() {
+    return { verdicts: [] }
+  },
 }

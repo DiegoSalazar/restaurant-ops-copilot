@@ -11,9 +11,11 @@ export function selectProvider(): AiProvider {
     return createOpenAiCompatibleProvider({
       baseUrl: config.aiBaseUrl,
       model: config.aiModel,
+      judgeModel: config.aiJudgeModel,
       apiKey: config.aiApiKey,
       requestOptions: config.aiRequestOptions,
     })
   }
-  return config.anthropicApiKey ? createClaudeProvider(config.anthropicApiKey, config.aiModel) : fakeProvider
+  if (!config.anthropicApiKey) return fakeProvider
+  return createClaudeProvider(config.anthropicApiKey, config.aiModel, undefined, config.aiJudgeModel)
 }

@@ -37,6 +37,8 @@ export const config = {
   aiBaseUrl: process.env.AI_BASE_URL || undefined,
   aiApiKey: process.env.AI_API_KEY || undefined,
   aiModel: process.env.AI_MODEL || undefined,
+  /** A second model for checking claims. A stronger one than the writer works best. Defaults to the same one. */
+  aiJudgeModel: process.env.AI_JUDGE_MODEL || undefined,
   aiRequestOptions: jsonObject('AI_REQUEST_OPTIONS'),
   aiTimeoutMs: number('AI_TIMEOUT_MS', 20_000),
 
