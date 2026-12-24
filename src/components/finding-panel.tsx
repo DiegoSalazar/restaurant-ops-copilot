@@ -106,10 +106,10 @@ function NextSteps({ finding, editable, cite, act }: NextStepsProps) {
   const callToAct = editable && todo.length > 0
 
   return (
-    <section className={cn('space-y-3 rounded-xl border p-4', callToAct && 'border-emerald-500 bg-emerald-950/60')}>
+    <section className={cn('space-y-3 rounded-xl border p-4', callToAct && 'border-mint bg-mint/10')}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-lg font-semibold">What to do next</h3>
-        {callToAct && <span className="text-sm text-emerald-300">{plural(todo.length, 'step')} to do</span>}
+        {callToAct && <span className="text-sm text-mint">{plural(todo.length, 'step')} to do</span>}
       </div>
       {!finding.actions.length && <Muted>{noActions(finding)}</Muted>}
       {editable && !todo.length && handled.length > 0 && (
@@ -236,11 +236,11 @@ function OpenAction({
     <li
       className={cn(
         'flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-background p-3',
-        emphasized && 'border-emerald-500',
+        emphasized && 'border-mint',
       )}
     >
       <div className="min-w-48 flex-1">
-        {emphasized && <p className="text-xs font-semibold text-emerald-300">Start here</p>}
+        {emphasized && <p className="text-xs font-semibold text-mint">Start here</p>}
         <p className={emphasized ? 'text-base font-medium' : 'text-sm'}>
           {action.text} {citations}
         </p>
@@ -250,7 +250,7 @@ function OpenAction({
           <Button
             size="sm"
             variant={first ? 'default' : 'outline'}
-            className={cn(first && 'bg-emerald-400 text-emerald-950 hover:bg-emerald-300')}
+            className={cn(first && 'bg-mint text-ink hover:bg-mint/85')}
             onClick={() => saveAction(act, action, { status: 'done' })}
           >
             Done

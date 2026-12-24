@@ -4,7 +4,15 @@
 /* The app is always dark, whatever the device prefers. The class is on <html>. */
 @custom-variant dark (&:is(.dark *));
 
-/* shadcn/ui design tokens. */
+/* Sauce's brand colors, from getsauce.com. */
+@theme {
+  --color-sauce: #ff2d38;
+  --color-gold: #fcd200;
+  --color-mint: #4fc69a;
+  --color-ink: #161d26;
+}
+
+/* shadcn/ui design tokens. The greys are Sauce's ink shades. */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -31,23 +39,23 @@
 :root {
   color-scheme: dark;
   --radius: 0.625rem;
-  --background: oklch(0.185 0 0);
+  --background: #161d26;
   --foreground: oklch(0.97 0 0);
-  --card: oklch(0.235 0 0);
-  --popover: oklch(0.27 0 0);
+  --card: #232d3a;
+  --popover: #2c3744;
   --popover-foreground: oklch(0.97 0 0);
   --primary: oklch(0.93 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.38 0 0);
+  --primary-foreground: #161d26;
+  --secondary: #4b5765;
   --secondary-foreground: oklch(0.97 0 0);
-  --muted: oklch(0.26 0 0);
-  --muted-foreground: oklch(0.75 0 0);
-  --accent: oklch(0.28 0 0);
+  --muted: #2c3744;
+  --muted-foreground: #b4bcc7;
+  --accent: #2f3b49;
   --accent-foreground: oklch(0.97 0 0);
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 16%);
   --input: oklch(1 0 0 / 22%);
-  --ring: oklch(0.65 0 0);
+  --ring: #7f8b99;
 }
 
 @layer base {

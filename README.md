@@ -384,6 +384,10 @@ Some places where I changed the direction:
 - **Hot reload in Docker.** I asked for a development mode where edits don't need an image rebuild.
 - **A dark dashboard.** The first version was light, and I asked for it to change.
 
+## Credits
+
+Sauce's logo, favicon and colors come from getsauce.com and are used only for this assignment. The restaurant logos are made up.
+
 ## Build time
 
 About 3 hours, not counting a 30-minute break. Planning took about 20 more minutes.
