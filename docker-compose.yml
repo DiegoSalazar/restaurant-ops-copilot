@@ -9,6 +9,8 @@ x-app: &app
 services:
   postgres:
     image: postgres:17-alpine
+    # Each worker uses up to about 30 connections. The default of 100 is too few for several workers.
+    command: ['postgres', '-c', 'max_connections=300']
     environment:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: copilot

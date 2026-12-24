@@ -1,49 +1,52 @@
 import { randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { parseArgs } from 'node:util'
+import { burstEvent, DEMO_RESTAURANTS, sendAtRate, SPIKE_PER_SECOND } from '@/core/burst'
 import { pool } from '@/server/db'
 import { QUEUES } from '@/server/queue'
 
 /**
- * Sends 1,000 events at the assignment's rate (100,000 in 10 minutes), then waits for the worker to
- * catch up and prints what it measured. Usage: scripts/burst.ts [base URL]
+ * Sends events at the assignment's rate (100,000 in 10 minutes), waits for the workers to catch up,
+ * and prints what it measured.
+ *
+ *   scripts/burst.ts                                       1,000 events to the 3 demo restaurants
+ *   scripts/burst.ts --events 100000 --restaurants 200     the whole spike, from a chain of 200
  */
-const TOTAL = 1000
-const PER_SECOND = 100_000 / 600
-const GIVE_UP_AFTER_MS = 180_000
-const RESTAURANTS = ['rest_123', 'rest_456', 'rest_789']
-
-const baseUrl = process.argv[2] ?? 'http://localhost:3000'
+const { values: options } = parseArgs({
+  options: {
+    events: { type: 'string', default: '1000' },
+    restaurants: { type: 'string' },
+    url: { type: 'string', default: 'http://localhost:3000' },
+  },
+})
+const total = Number(options.events)
 const run = `burst_${randomUUID().slice(0, 8)}`
+const restaurants = options.restaurants ? await createChain(Number(options.restaurants)) : DEMO_RESTAURANTS
+const giveUpAfterMs = (total / SPIKE_PER_SECOND) * 1000 + 5 * 60_000
+/** Counting is slower with more events, so do it less often. */
+const pollMs = Math.max(250, total / 50)
 
-/** The same mix every run: 7 in 10 are structured, and 3 in 10 have text for the AI to read. */
-const MIX = [
-  { type: 'delivery_delay', delay_minutes: 15 },
-  { type: 'customer_complaint', message: 'The food was cold when it got here.' },
-  { type: 'delivery_delay', delay_minutes: 25 },
-  { type: 'missing_item', items: ['fries'] },
-  { type: 'cancellation' },
-  { type: 'customer_complaint', message: 'You sent the wrong order.' },
-  { type: 'delivery_delay', delay_minutes: 45 },
-  { type: 'refund', amount: 12.5 },
-  { type: 'negative_review', rating: 2, message: 'The drinks were missing from my bag.' },
-  { type: 'missing_item', items: ['drink'] },
-]
+async function createChain(size: number) {
+  const { rows } = await pool.query<{ id: string }>(
+    `insert into restaurants (id, name, timezone)
+     select $1 || '_' || n, 'Burst test ' || n, 'America/New_York' from generate_series(1, $2::int) n
+     returning id`,
+    [run, size],
+  )
+  return rows.map((row) => row.id)
+}
 
 const latencies: number[] = []
 const responses: Record<string, number> = {}
 
 async function sendEvent(index: number) {
-  const event = {
-    ...MIX[index % MIX.length],
-    event_id: `${run}_${index}`,
-    order_id: `${run}_order_${index}`,
-    timestamp: new Date().toISOString(),
-  }
+  // Random, because taking turns could give a restaurant the same type of event every time.
+  const restaurant = restaurants[Math.floor(Math.random() * restaurants.length)]
   const started = performance.now()
-  const status = await fetch(`${baseUrl}/restaurants/${RESTAURANTS[index % RESTAURANTS.length]}/events`, {
+  const status = await fetch(`${options.url}/restaurants/${restaurant}/events`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(event),
+    body: JSON.stringify(burstEvent(run, index)),
   }).then(
     async (response) => {
       await response.text()
@@ -71,22 +74,17 @@ async function progress() {
 
 const started = performance.now()
 const seconds = () => (performance.now() - started) / 1000
-console.log(`Sending ${TOTAL} events to ${baseUrl} at ${Math.round(PER_SECOND)} per second…`)
+const rate = Math.round(SPIKE_PER_SECOND)
+console.log(`Sending ${total} events for ${restaurants.length} restaurants to ${options.url} at ${rate} per second…`)
 
 let sentAfter = 0
-const sending = (async () => {
-  const requests: Promise<void>[] = []
-  for (let index = 0; index < TOTAL; index++) {
-    // Keeps to the schedule without waiting for replies, so a slow server can't reduce the load.
-    await sleep(Math.max(0, (index / PER_SECOND) * 1000 - (performance.now() - started)))
-    requests.push(sendEvent(index))
-  }
-  await Promise.all(requests)
-  sentAfter = seconds()
-})()
+const sending = sendAtRate(total, SPIKE_PER_SECOND, sendEvent).then((duration) => {
+  sentAfter = duration
+})
 
 let peakWaiting = 0
 let groupedAfter = 0
+let nextReport = 15
 let now: Awaited<ReturnType<typeof progress>>
 for (;;) {
   const allSent = sentAfter > 0
@@ -94,8 +92,12 @@ for (;;) {
   peakWaiting = Math.max(peakWaiting, now.waiting)
   if (allSent && !groupedAfter && now.grouped === now.saved) groupedAfter = seconds()
   if (allSent && now.ready === now.saved) break
-  if (performance.now() - started > GIVE_UP_AFTER_MS) break
-  await sleep(250)
+  if (performance.now() - started > giveUpAfterMs) break
+  if (seconds() > nextReport) {
+    console.log(`${Math.round(seconds())} s: ${now.saved} saved, ${now.grouped} in a finding, ${now.waiting} jobs waiting`)
+    nextReport += 15
+  }
+  await sleep(pollMs)
 }
 const finishedAfter = seconds()
 await sending
@@ -124,4 +126,4 @@ console.table({
   'All in a finding after': groupedAfter ? `${groupedAfter.toFixed(1)} s` : 'not finished',
   'All analyzed after': now.ready === now.saved ? `${finishedAfter.toFixed(1)} s` : 'not finished',
 })
-if (now.saved !== TOTAL || now.ready !== TOTAL) process.exitCode = 1
+if (now.saved !== total || now.ready !== total) process.exitCode = 1
