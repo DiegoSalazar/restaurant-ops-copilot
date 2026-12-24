@@ -336,8 +336,7 @@ function HowThisWasMade({ finding, timezone }: { finding: FindingDetail; timezon
       <summary className="cursor-pointer font-medium">How this was made</summary>
       <div className="mt-3 space-y-4">
         <Muted>
-          Code grouped the events, set the priority and checked every sentence against the events it cites. A second AI
-          call then checked what code can’t, such as what a number stands for.
+          Code grouped the events, set the priority and checked every sentence against the events it cites.
         </Muted>
         {analysis && <AnalysisRecord title="Current summary" analysis={analysis} timezone={timezone} />}
         {failure && <AnalysisRecord title="Last failed analysis" analysis={failure} timezone={timezone} />}
@@ -346,6 +345,15 @@ function HowThisWasMade({ finding, timezone }: { finding: FindingDetail; timezon
       </div>
     </details>
   )
+}
+
+/** Says what really checked the summary. The scripted AI has no opinion on claims, so it doesn't count as a check. */
+function SecondCheck({ analysis }: { analysis: AnalysisView }) {
+  if (analysis.provider === 'fake') return <p>Only code checked this summary. The second AI check needs a real AI.</p>
+  if (!analysis.judged) {
+    return <p className="text-amber-300">The second AI check didn’t run for this summary, so only code checked it.</p>
+  }
+  return <p>A second AI call also checked what code can’t, such as what a number stands for.</p>
 }
 
 type RecordProps = { title: string; analysis: AnalysisView; timezone: string }
@@ -359,9 +367,7 @@ function AnalysisRecord({ title, analysis, timezone }: RecordProps) {
         {plural(analysis.attempts, 'attempt')}, {formatTime(analysis.createdAt, timezone)}
       </p>
       {analysis.error && <p className="text-red-300">{analysis.error}</p>}
-      {!analysis.error && !analysis.judged && (
-        <p className="text-amber-300">The second AI check didn’t run for this summary, so only code checked it.</p>
-      )}
+      {!analysis.error && <SecondCheck analysis={analysis} />}
       {analysis.rejected.map((claim, index) => (
         <p key={index}>
           Rejected: “{claim.text}” Reason: {claim.reason}.
