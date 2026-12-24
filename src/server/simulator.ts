@@ -14,13 +14,27 @@ export async function setAiFailure(failure: AiFailure | null) {
   await pool.query('update simulator set ai_failure = $1', [failure])
 }
 
+export async function crashNextAnalysis() {
+  await pool.query('update simulator set crash_worker = true')
+}
+
+/** SIGKILL can't be caught, so the worker gets no chance to clean up. Docker then starts it again. */
+async function crashIfAsked() {
+  // Clearing the switch in the same statement means only one worker dies, and only once.
+  const { rowCount } = await pool.query('update simulator set crash_worker = false where crash_worker')
+  if (!rowCount) return
+  console.warn('[simulator] killing this worker in the middle of an analysis')
+  process.kill(process.pid, 'SIGKILL')
+}
+
 /**
- * Lets the demo break the AI on purpose. The switch is in the database because the button is in the
- * web app and the AI runs in the worker. Only the summary call breaks, so events still get grouped.
+ * Lets the demo break the AI or the worker on purpose. The switches are in the database because the buttons are in
+ * the web app and the AI runs in the worker. Only the summary call breaks, so events still get grouped.
  */
 export const withSimulatedFailures = (provider: AiProvider): AiProvider => ({
   ...provider,
   async writeAnalysis(input, signal, correction) {
+    await crashIfAsked()
     const failure = await getAiFailure()
     if (!failure) return provider.writeAnalysis(input, signal, correction)
     await sleep(config.fakeAiDelayMs, undefined, { signal })

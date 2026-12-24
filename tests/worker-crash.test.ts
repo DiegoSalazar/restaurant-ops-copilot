@@ -8,6 +8,7 @@ import { pool } from '@/server/db'
 import { groupEvent } from '@/server/grouping'
 import { migrate } from '@/server/migrate'
 import { createBoss } from '@/server/queue'
+import { crashNextAnalysis } from '@/server/simulator'
 import { getFinding } from '@/server/views'
 import { newRestaurant, openFindings, sampleFor, send, waitFor, waitForSettled } from './harness'
 
@@ -69,6 +70,22 @@ describe('when a worker dies', () => {
     // The same job ran again. Nobody had to send the event twice.
     await waitFor('the job to complete', async () => (await analysisJobs(findingId))[0]?.state === 'completed')
     expect(await analysisJobs(findingId)).toEqual([{ state: 'completed', retry_count: 1 }])
+  })
+
+  it('loses nothing and doubles nothing when the simulator crashes it', { timeout: 60_000 }, async () => {
+    const restaurantId = await newRestaurant()
+    const event = sampleFor(restaurantId)[0]
+    await crashNextAnalysis()
+    worker = startWorkerProcess(20)
+    const died = once(worker, 'exit')
+    expect(await send(boss, restaurantId, event)).toMatchObject({ status: 'accepted' })
+    expect(await send(boss, restaurantId, event)).toMatchObject({ status: 'duplicate' })
+    expect(await died).toEqual([null, 'SIGKILL'])
+
+    // Docker does this part in the real app.
+    worker = startWorkerProcess(20)
+    const findings = await waitForSettled(restaurantId, 40_000)
+    expect(findings).toMatchObject([{ event_ids: ['evt_1001'], ready_analyses: 1 }])
   })
 
   it('changes nothing when a job runs again after its work was already saved', async () => {

@@ -32,6 +32,9 @@ type Reply = { status?: string; message?: string; errors?: { field: string; mess
 
 const BURST_SIZE = 1000
 
+/** Docker restarts a crashed worker, but the hot reload mode waits for a file to change. */
+const WORKER_RESTARTS = process.env.NODE_ENV !== 'development'
+
 const post = (restaurantId: string, event: unknown) =>
   fetch(`/restaurants/${restaurantId}/events`, {
     method: 'POST',
@@ -90,6 +93,14 @@ export function Simulator({ restaurantId, finding, aiFailure, open, onOpenChange
     })
     note(`${accepted} of ${BURST_SIZE} events accepted in ${seconds.toFixed(1)} s`)
     setBursting(false)
+  }
+
+  const crashWorker = async () => {
+    const response = await fetch('/simulator/crash', { method: 'POST' }).catch(() => null)
+    if (!response?.ok) return note('Could not reach the server, so nothing was sent')
+    const event = lateDelivery()
+    await sendInTurn([event, event])
+    note('The worker dies during this analysis. Within about 30 s it should finish, with the event counted once')
   }
 
   const sendJson = () => {
@@ -177,6 +188,9 @@ export function Simulator({ restaurantId, finding, aiFailure, open, onOpenChange
               {button('Same ID, new content', () => void sendInTurn(conflictingEvents()))}
               {button('Invalid event', () => void send(invalidEvent()))}
               {button('Prompt injection', () => void send(promptInjection()))}
+            </ButtonGroup>
+            <ButtonGroup title="Nothing lost, nothing doubled">
+              {button('Send an event twice, then crash the worker', () => void crashWorker(), !WORKER_RESTARTS)}
             </ButtonGroup>
             <ButtonGroup title="Traffic spike, for all three demo restaurants">
               {button(bursting ? 'Sending…' : '1,000 events', () => void burst(), bursting)}

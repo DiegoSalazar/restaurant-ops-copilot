@@ -98,16 +98,16 @@ If something looks stuck, check the logs with `docker compose logs web worker --
 
 You can also send the sample from a terminal with `examples/send-sample.sh`. Its event IDs are fixed, so sending it twice shows that duplicates change nothing.
 
-### Kill the worker in the middle of an analysis
+### Nothing lost, nothing doubled
 
-```sh
-# Slows the scripted AI to 8 seconds, so there is time to interrupt it.
-AI_ENV_FILE=none FAKE_AI_DELAY_MS=8000 docker compose up --build -d
-```
+This sends one event twice, then kills the worker in the middle of the analysis. It needs `docker compose up`, because the hot reload mode doesn't restart a crashed worker.
 
-1. Click **Late delivery** in the simulator and wait about 5 seconds. The finding shows **Analyzing**.
-2. Run `docker compose kill worker`. The finding stays on **Analyzing**, and new events are still accepted.
-3. Run `docker compose start worker`. The finding completes, usually within 30 seconds, and nothing had to be sent again.
+1. In a terminal, watch the worker with `docker compose logs -f worker`.
+2. In the simulator, click **Send an event twice, then crash the worker**. The event gets a `202`, and the repeat gets a `200` "Already received, no change".
+3. About 3 seconds later, the log says "killing this worker in the middle of an analysis". The worker stops with `SIGKILL`, so it can't clean up. Docker starts it again, and the log says "ready".
+4. The finding stays on **Analyzing** until the queue notices the dead worker, then completes, usually within 30 seconds. The event is counted once, and nothing had to be sent again. If a finding about late deliveries is already open, the event joins it, and the badge says **Updating** instead.
+
+To keep the worker down for longer, use `docker compose kill worker`, and later `docker compose start worker`. New events are still accepted in between.
 
 ### Try the edge cases
 
@@ -336,7 +336,7 @@ They run the real queue against real Postgres, with only the AI scripted. These 
 
 | Failure | What the test shows |
 | --- | --- |
-| Worker killed during an analysis (`SIGKILL` on a real process) | After a restart, the same job completes with exactly one saved analysis |
+| Worker killed during an analysis (`SIGKILL` on a real process) | After a restart, the same job completes with exactly one saved analysis, even if the event was sent twice |
 | Job repeated after its work was saved | Nothing changes |
 | Same event sent five times at once | One event, one finding |
 | The three sample events in all six orders, and all at once | The same finding every time |
