@@ -1,5 +1,5 @@
 import { cn } from 'cn'
-import { BadgeCheckIcon, ChevronsUpDownIcon } from 'lucide-react'
+import { ChevronsUpDownIcon, ListTodoIcon } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import {
@@ -19,11 +19,11 @@ type Props = {
   restaurant: Restaurant
   restaurants: Restaurant[]
   connected: boolean
-  /** Open findings with a current summary that passed our checks. Null while loading. */
-  verified: number | null
+  /** Open findings with a current analysis and a step left to do. Null while loading. */
+  actionable: number | null
 }
 
-export function Header({ restaurant, restaurants, connected, verified }: Props) {
+export function Header({ restaurant, restaurants, connected, actionable }: Props) {
   return (
     <header className="border-b-2 border-sauce bg-card shadow-lg shadow-black/40">
       <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center gap-x-5 gap-y-3 px-4 py-4">
@@ -34,10 +34,10 @@ export function Header({ restaurant, restaurants, connected, verified }: Props) 
         </h1>
         <RestaurantPicker restaurant={restaurant} restaurants={restaurants} />
         <div className="flex items-center gap-5 text-sm sm:ml-auto">
-          {verified !== null && (
-            <span className="flex items-center gap-1.5" title="Open, analyzed, and checked against the events">
-              <BadgeCheckIcon aria-hidden className="size-5 text-mint" />
-              {plural(verified, 'verified issue')}
+          {actionable !== null && (
+            <span className="flex items-center gap-1.5" title="Open findings with a step to do. Every step was checked against the events.">
+              <ListTodoIcon aria-hidden className="size-5 text-mint" />
+              {plural(actionable, 'actionable')}
             </span>
           )}
           <span role="status" className="flex items-center gap-2">

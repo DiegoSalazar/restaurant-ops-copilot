@@ -35,7 +35,7 @@ export function Dashboard({ restaurant, restaurants }: { restaurant: Restaurant;
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [selectedId, select])
 
-  const verified = dashboard && dashboard.open.filter((f) => f.processing === 'ready' && f.summary?.length).length
+  const actionable = dashboard && dashboard.open.filter((f) => f.processing === 'ready' && f.topAction).length
 
   const act: Act = async (path, method, body) => {
     setError(null)
@@ -55,7 +55,7 @@ export function Dashboard({ restaurant, restaurants }: { restaurant: Restaurant;
   return (
     // The space at the bottom keeps the simulator and its button from covering anything.
     <div className={simulatorOpen ? 'pb-[60vh]' : 'pb-20'}>
-      <Header restaurant={restaurant} restaurants={restaurants} connected={connected} verified={verified} />
+      <Header restaurant={restaurant} restaurants={restaurants} connected={connected} actionable={actionable} />
       <div className="mx-auto max-w-screen-2xl p-4 pt-6">
         {dashboard?.backlog && (
           <p role="status" className="mb-4 rounded-lg border border-amber-500 p-3 text-sm text-amber-300">
