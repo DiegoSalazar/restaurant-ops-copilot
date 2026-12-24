@@ -1,8 +1,8 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 
-/* The app is always dark, whatever the device prefers. The class is on <html>. */
-@custom-variant dark (&:is(.dark *));
+/* The app is always dark, whatever the device prefers. The class is on <html>. Only the simulator is light. */
+@custom-variant dark (&:is(.dark *):not(.simulator, .simulator *));
 
 /* Sauce's brand colors, from getsauce.com. */
 @theme {
@@ -56,6 +56,23 @@
   --border: oklch(1 0 0 / 16%);
   --input: oklch(1 0 0 / 22%);
   --ring: #7f8b99;
+}
+
+/* The simulator is a test tool, not part of the product, so it looks like one: light, square and monospaced. */
+.simulator {
+  color-scheme: light;
+  --radius: 0px;
+  --background: #f1f1ec;
+  --foreground: #1b1b19;
+  --secondary: #d6d6ce;
+  --secondary-foreground: #1b1b19;
+  --muted-foreground: #55554f;
+  --accent: #fff3a8;
+  --accent-foreground: #1b1b19;
+  --border: #8d8d85;
+  --input: #8d8d85;
+  --ring: #1b1b19;
+  @apply font-mono text-foreground;
 }
 
 @layer base {

@@ -33,7 +33,7 @@ AI_REQUEST_OPTIONS='{"chat_template_kwargs":{"enable_thinking":false}}'
 
 ## Try it
 
-Open the simulator with the round button at the bottom right. Start with an empty database, because new events can join findings that are already open.
+Open the simulator with the light square button at the bottom right. Start with an empty database, because new events can join findings that are already open.
 
 | Do this | You should see |
 | --- | --- |

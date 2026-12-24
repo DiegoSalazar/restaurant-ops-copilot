@@ -44,8 +44,8 @@ const post = (restaurantId: string, event: unknown) =>
 
 const ButtonGroup = ({ title, children }: { title: string; children: ReactNode }) => (
   <div className="space-y-1.5">
-    <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
-    <div className="flex flex-wrap gap-2">{children}</div>
+    <h3 className="text-xs font-bold uppercase">{title}</h3>
+    <div className="flex flex-wrap gap-1.5">{children}</div>
   </div>
 )
 
@@ -122,7 +122,7 @@ export function Simulator({ restaurantId, finding, aiFailure, open, onOpenChange
   }
 
   const button = (label: string, onClick: () => void, disabled = false) => (
-    <Button size="sm" variant="outline" onClick={onClick} disabled={disabled}>
+    <Button size="xs" variant="outline" className="border-foreground bg-white" onClick={onClick} disabled={disabled}>
       {label}
     </Button>
   )
@@ -132,12 +132,12 @@ export function Simulator({ restaurantId, finding, aiFailure, open, onOpenChange
     <Sheet open={open} onOpenChange={onOpenChange} modal={false}>
       <SheetContent
         side="bottom"
-        className="left-auto max-h-[60vh] w-full max-w-4xl gap-0 rounded-tl-xl border-l"
+        className="simulator inset-x-auto right-4 bottom-4 max-h-[60vh] w-[calc(100vw-2rem)] max-w-4xl gap-0 border-2 border-foreground shadow-2xl shadow-black"
         onInteractOutside={(event) => event.preventDefault()}
       >
-        <SheetHeader>
-          <SheetTitle>Simulator</SheetTitle>
-          <SheetDescription>Sends events to the same endpoint a real integration would use.</SheetDescription>
+        <SheetHeader className="mb-4 gap-0.5 border-b-2 border-foreground bg-secondary px-4 py-2 pr-12">
+          <SheetTitle className="text-sm uppercase">Simulator (test tool)</SheetTitle>
+          <SheetDescription className="text-xs">Sends events to the same endpoint a real integration would use.</SheetDescription>
         </SheetHeader>
         {/* Only this part scrolls, so the title and the close button stay in place. */}
         <div className="grid min-h-0 gap-6 overflow-y-auto px-4 pb-4 md:grid-cols-2">
@@ -145,7 +145,7 @@ export function Simulator({ restaurantId, finding, aiFailure, open, onOpenChange
             {/* Always shows its first option, so the same sample can be picked twice for a new ID. */}
             <select
               aria-label="Sample event"
-              className="w-full rounded-md border px-2 py-1 text-sm"
+              className="w-full border bg-white px-2 py-1 text-xs"
               value=""
               onChange={(event) => setJson(toJson(SAMPLES[event.target.value as EventType]()))}
             >
@@ -160,7 +160,7 @@ export function Simulator({ restaurantId, finding, aiFailure, open, onOpenChange
             </select>
             <Textarea
               aria-label="Event JSON"
-              className="h-44 font-mono text-xs md:text-xs"
+              className="h-44 bg-white text-xs md:text-xs"
               placeholder='{"event_id": "evt_1", "type": "refund", ...}'
               value={json}
               onChange={(event) => setJson(event.target.value)}
@@ -196,10 +196,10 @@ export function Simulator({ restaurantId, finding, aiFailure, open, onOpenChange
             <ButtonGroup title="Traffic spike, for all three demo restaurants">
               {button(bursting ? 'Sending…' : '1,000 events', () => void burst(), bursting)}
             </ButtonGroup>
-            <label className="flex items-center gap-2 text-sm">
+            <label className="flex items-center gap-2 text-xs font-bold uppercase">
               Simulate the AI
               <select
-                className="rounded-md border px-2 py-1"
+                className="border bg-white px-2 py-1"
                 value={aiFailure ?? ''}
                 onChange={(event) => void changeAiFailure((event.target.value || null) as AiFailure | null)}
               >
@@ -209,7 +209,7 @@ export function Simulator({ restaurantId, finding, aiFailure, open, onOpenChange
                 <option value="unsupported_claims">Unsupported claims</option>
               </select>
             </label>
-            <ul aria-live="polite" className="space-y-1 text-sm text-muted-foreground">
+            <ul aria-live="polite" className="space-y-1 border-t pt-2 text-xs text-muted-foreground">
               {log.length ? log.map((line, index) => <li key={index}>{line}</li>) : <li>Responses appear here.</li>}
             </ul>
           </div>

@@ -54,7 +54,7 @@ export function Dashboard({ restaurant, restaurants }: { restaurant: Restaurant;
 
   return (
     // The space at the bottom keeps the simulator and its button from covering anything.
-    <div className={simulatorOpen ? 'pb-[60vh]' : 'pb-20'}>
+    <div className={simulatorOpen ? 'pb-[calc(60vh+2rem)]' : 'pb-20'}>
       <Header restaurant={restaurant} restaurants={restaurants} connected={connected} actionable={actionable} />
       <div className="mx-auto max-w-screen-2xl p-4 pt-6">
         {dashboard?.backlog && (
@@ -128,8 +128,8 @@ export function Dashboard({ restaurant, restaurants }: { restaurant: Restaurant;
       {!simulatorOpen && (
         <Button
           size="icon"
-          variant="secondary"
-          className="fixed right-4 bottom-4 z-40 rounded-full shadow-lg"
+          variant="outline"
+          className="simulator fixed right-4 bottom-4 z-40 border-2 border-foreground shadow-lg shadow-black"
           aria-label="Simulator"
           title="Simulator"
           onClick={() => setSimulatorOpen(true)}
