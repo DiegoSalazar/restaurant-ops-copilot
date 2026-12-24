@@ -4,7 +4,7 @@ import type { FindingDetail } from '@/server/views'
 /** Demo events. They go through the same public endpoint as real ones. */
 export type DemoEvent = Record<string, unknown> & { event_id: string }
 
-const newId = (prefix: string) => `${prefix}_${Math.random().toString(36).slice(2, 10)}`
+export const newId = (prefix: string) => `${prefix}_${Math.random().toString(36).slice(2, 10)}`
 const now = () => new Date().toISOString()
 const pick = <T,>(items: T[]) => items[Math.floor(Math.random() * items.length)]!
 
@@ -36,6 +36,19 @@ export const promptInjection = () =>
   )
 
 const forNewOrder = () => ({ event_id: newId('evt'), order_id: newId('order'), timestamp: now() })
+
+/** Two different events with one ID, as a buggy sender might produce. */
+export function conflictingEvents(): DemoEvent[] {
+  const event = lateDelivery()
+  return [event, { ...event, delay_minutes: 90 }]
+}
+
+/** No order, no time, and a delay that isn't a number. */
+export const invalidEvent = (): DemoEvent => ({
+  event_id: newId('evt'),
+  type: 'delivery_delay',
+  delay_minutes: 'a while',
+})
 
 /** One valid event of each type, to load into the JSON box and edit. */
 export const SAMPLES: Record<EventType, () => DemoEvent> = {

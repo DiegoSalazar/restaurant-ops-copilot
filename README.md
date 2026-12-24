@@ -109,14 +109,40 @@ AI_ENV_FILE=none FAKE_AI_DELAY_MS=8000 docker compose up --build -d
 2. Run `docker compose kill worker`. The finding stays on **Analyzing**, and new events are still accepted.
 3. Run `docker compose start worker`. The finding completes, usually within 30 seconds, and nothing had to be sent again.
 
-### Send 1,000 events
+### Try the edge cases
+
+The simulator has a button for each one, and shows the server's reply:
+
+| Button | What you should see |
+| --- | --- |
+| **Sample, shuffled** and **Sample, all at once** | One finding with 3 events, as in the normal order |
+| **Same event 5 times** | One `202` and four `200` "Already received, no change" |
+| **Same ID, new content** | A `202`, then a `409`, and the first event is kept |
+| **Invalid event** | A `400` that names each bad field |
+| **Prompt injection** | The complaint is analyzed like any other, and its instructions are ignored |
+
+### Send a traffic spike
+
+**1,000 events** in the simulator sends them at the assignment's rate, about 167 per second. With a real model this makes many AI calls, so use the scripted AI:
 
 ```sh
 AI_ENV_FILE=none docker compose up --build -d
+```
+
+To measure it, use the script instead. It waits for the workers and prints a table:
+
+```sh
 docker compose exec web node_modules/.bin/tsx scripts/burst.ts
 ```
 
-This uses the three demo restaurants, so run `docker compose down -v` afterwards to clear them.
+For the whole spike, run more workers and send the events from a chain of restaurants. This takes at least 10 minutes:
+
+```sh
+AI_ENV_FILE=none docker compose up --build -d --scale worker=4
+docker compose exec web node_modules/.bin/tsx scripts/burst.ts --events 100000 --restaurants 200
+```
+
+Run `docker compose down -v` afterwards to clear the events and the extra restaurants.
 
 ## Architecture
 

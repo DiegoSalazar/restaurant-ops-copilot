@@ -34,7 +34,7 @@ export function Dashboard({ restaurant, restaurants }: { restaurant: Restaurant;
 
   return (
     // The space at the bottom keeps the simulator and its button from covering anything.
-    <div className={simulatorOpen ? 'pb-[50vh]' : 'pb-20'}>
+    <div className={simulatorOpen ? 'pb-[60vh]' : 'pb-20'}>
       <Header restaurant={restaurant} restaurants={restaurants} connected={connected} />
       <div className="mx-auto max-w-7xl p-4 pt-6">
         {dashboard?.backlog && (

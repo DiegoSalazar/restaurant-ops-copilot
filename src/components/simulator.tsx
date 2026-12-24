@@ -1,14 +1,18 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
+import { burstEvent, DEMO_RESTAURANTS, sendAtRate, SPIKE_PER_SECOND } from '@/core/burst'
 import { EVENT_LABELS, type EventType } from '@/core/events'
 import type { AiFailure } from '@/server/simulator'
 import type { FindingDetail } from '@/server/views'
 import {
   complaint,
+  conflictingEvents,
   eventFor,
+  invalidEvent,
   lateDelivery,
+  newId,
   promptInjection,
   sampleEvents,
   SAMPLES,
@@ -26,6 +30,22 @@ type Props = {
 
 type Reply = { status?: string; message?: string; errors?: { field: string; message: string }[] }
 
+const BURST_SIZE = 1000
+
+const post = (restaurantId: string, event: unknown) =>
+  fetch(`/restaurants/${restaurantId}/events`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(event),
+  })
+
+const ButtonGroup = ({ title, children }: { title: string; children: ReactNode }) => (
+  <div className="space-y-1.5">
+    <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
+    <div className="flex flex-wrap gap-2">{children}</div>
+  </div>
+)
+
 const toJson = (event: unknown) => JSON.stringify(event, null, 2)
 
 const describe = (reply: Reply) => {
@@ -39,6 +59,7 @@ export function Simulator({ restaurantId, finding, aiFailure, open, onOpenChange
   const [last, setLast] = useState<unknown>(null)
   const [log, setLog] = useState<string[]>([])
   const [json, setJson] = useState('')
+  const [bursting, setBursting] = useState(false)
 
   const note = (line: string) => setLog((lines) => [line, ...lines].slice(0, 6))
 
@@ -46,19 +67,29 @@ export function Simulator({ restaurantId, finding, aiFailure, open, onOpenChange
     setLast(event)
     const name = String((event as { type?: unknown } | null)?.type ?? 'event').replaceAll('_', ' ')
     try {
-      const response = await fetch(`/restaurants/${restaurantId}/events`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(event),
-      })
+      const response = await post(restaurantId, event)
       note(`${response.status} ${name}: ${describe((await response.json()) as Reply)}`)
     } catch {
       note(`${name}: could not reach the server`)
     }
   }
 
-  const sendAll = async (events: DemoEvent[]) => {
+  const sendInTurn = async (events: DemoEvent[]) => {
     for (const event of events) await send(event)
+  }
+  const sendTogether = (events: DemoEvent[]) => Promise.all(events.map(send))
+
+  const burst = async () => {
+    setBursting(true)
+    const run = newId('burst')
+    let accepted = 0
+    const seconds = await sendAtRate(BURST_SIZE, SPIKE_PER_SECOND, async (index) => {
+      const restaurant = DEMO_RESTAURANTS[index % DEMO_RESTAURANTS.length]!
+      const response = await post(restaurant, burstEvent(run, index)).catch(() => null)
+      if (response?.status === 202) accepted++
+    })
+    note(`${accepted} of ${BURST_SIZE} events accepted in ${seconds.toFixed(1)} s`)
+    setBursting(false)
   }
 
   const sendJson = () => {
@@ -90,7 +121,7 @@ export function Simulator({ restaurantId, finding, aiFailure, open, onOpenChange
     <Sheet open={open} onOpenChange={onOpenChange} modal={false}>
       <SheetContent
         side="bottom"
-        className="left-auto max-h-[50vh] w-full max-w-4xl gap-0 overflow-y-auto rounded-tl-xl border-l pb-4"
+        className="left-auto max-h-[60vh] w-full max-w-4xl gap-0 overflow-y-auto rounded-tl-xl border-l pb-4"
         onInteractOutside={(event) => event.preventDefault()}
       >
         <SheetHeader>
@@ -128,19 +159,28 @@ export function Simulator({ restaurantId, finding, aiFailure, open, onOpenChange
             </div>
           </div>
           <div className="space-y-3">
-            <div className="flex flex-wrap gap-2">
+            <ButtonGroup title="Everyday events">
               {button('Late delivery', () => void send(lateDelivery()))}
               {button('Customer complaint', () => void send(complaint()))}
-              {button('Prompt injection', () => void send(promptInjection()))}
-              {button('Resend last event', () => void send(last), !last)}
               {button(
                 'Add to selected finding',
                 () => finding && void send(eventFor(finding)),
                 finding?.state !== 'open',
               )}
-              {button('Assignment sample', () => void sendAll(sampleEvents(false)))}
-              {button('Sample, shuffled', () => void sendAll(sampleEvents(true)))}
-            </div>
+              {button('Assignment sample', () => void sendInTurn(sampleEvents(false)))}
+            </ButtonGroup>
+            <ButtonGroup title="Edge cases">
+              {button('Sample, shuffled', () => void sendInTurn(sampleEvents(true)))}
+              {button('Sample, all at once', () => void sendTogether(sampleEvents(false)))}
+              {button('Same event 5 times', () => void sendTogether(Array(5).fill(lateDelivery())))}
+              {button('Resend last event', () => void send(last), !last)}
+              {button('Same ID, new content', () => void sendInTurn(conflictingEvents()))}
+              {button('Invalid event', () => void send(invalidEvent()))}
+              {button('Prompt injection', () => void send(promptInjection()))}
+            </ButtonGroup>
+            <ButtonGroup title="Traffic spike, for all three demo restaurants">
+              {button(bursting ? 'Sending…' : '1,000 events', () => void burst(), bursting)}
+            </ButtonGroup>
             <label className="flex items-center gap-2 text-sm">
               Make the AI fail
               <select
