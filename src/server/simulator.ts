@@ -20,9 +20,9 @@ export async function setAiFailure(failure: AiFailure | null) {
  */
 export const withSimulatedFailures = (provider: AiProvider): AiProvider => ({
   ...provider,
-  async writeAnalysis(input, signal) {
+  async writeAnalysis(input, signal, correction) {
     const failure = await getAiFailure()
-    if (!failure) return provider.writeAnalysis(input, signal)
+    if (!failure) return provider.writeAnalysis(input, signal, correction)
     await sleep(config.fakeAiDelayMs, undefined, { signal })
     if (failure === 'timeout') throw new AiError('AI call timed out (simulated)')
     return { simulated: 'This is not the shape we asked for' }
