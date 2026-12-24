@@ -4,22 +4,7 @@ A shift manager opens one screen, sees the most urgent problem first, knows what
 
 The main idea: **the AI writes, and code checks what it wrote.** The assignment's own sample finding mentions "multiple customers" and the "evening shift", but its three events support neither. This app rejects both claims and keeps the rest.
 
-```mermaid
-%%{init: {"flowchart": {"rankSpacing": 22, "wrappingWidth": 600}}}%%
-flowchart TB
-    plan["<b>Planning: about 2 h</b><br/>Questions, design decisions, written plan"]
-    b1["<b>Build 1: about 2.5 h</b><br/>Event API, queue, worker, dashboard, simulator,<br/>claim checks, real AI model, crash recovery"]
-    br1(["Break: 30 min"])
-    b2["<b>Build 2: about 1 h</b><br/>Clearer next steps, Sauce branding, edge-case samples"]
-    br2(["Break: 30 min"])
-    b3["<b>Build 3: about 30 min</b><br/>100,000-event results, better AI rewrites, worker crash button"]
-    di(["Dinner: 1.5 h"])
-    b4["<b>Build 4: about 1 h</b><br/>Second claim check, shared AI limits, faster large findings"]
-    done["<b>Done: about 5 h of building</b><br/>All seven event types work, 112 tests pass"]
-    plan --> b1 --> br1 --> b2 --> br2 --> b3 --> di --> b4 --> done
-```
-
-*December 23, 2026. Building ran from about 4 PM to 11:30 PM Eastern, including 2.5 hours of breaks. Times are approximate.*
+![Timeline of December 23, 2026, Eastern time. Planning, 2 h: questions, design decisions, written plan. Build 1, 2.5 h: event API, queue, worker, dashboard, simulator, claim checks, real AI model, crash recovery. Break, 30 min. Build 2, 1 h: clearer next steps, Sauce branding, edge-case samples. Break, 30 min. Build 3, 30 min: 100,000-event results, AI rewrites, crash button. Dinner, 1.5 h. Build 4, 1 h: second claim check, shared AI limits, faster large findings. Done at 11:30 PM after about 5 h of building, with all seven event types working and 112 tests passing. Times are approximate.](docs/build-timeline.svg)
 
 ## Run it
 
