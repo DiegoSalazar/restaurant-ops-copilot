@@ -85,7 +85,7 @@ These steps describe the scripted AI. With a real model, the wording varies and 
 Start with an empty database. If you have used the app before, run `docker compose down -v` first, because earlier events can join the same finding and change the counts below.
 
 1. Open the app. You should see "Mama Rosa Trattoria", the word "Live", and "Nothing needs attention right now."
-2. Click **Simulator** at the top right, then **Assignment sample**. The drawer shows three responses that start with `202` and end with "Accepted".
+2. Open the simulator with the round chevron button at the bottom right, then click **Assignment sample**. The drawer shows three responses that start with `202` and end with "Accepted".
 3. Watch the list without refreshing. One finding appears with an **Analyzing** badge, which goes away after about 5 seconds. The finding then shows:
    - **High** priority, plus **New** and **Simulated**
    - the title "Late deliveries and missing items"

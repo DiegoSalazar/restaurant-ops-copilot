@@ -1,6 +1,7 @@
 'use client'
 
 import { cn } from 'cn'
+import { ChevronUpIcon } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -33,7 +34,8 @@ export function Dashboard({ restaurant, restaurants }: { restaurant: Restaurant;
   }
 
   return (
-    <div className={cn('mx-auto max-w-7xl p-4', simulatorOpen && 'pb-[50vh]')}>
+    // The space at the bottom keeps the simulator and its button from covering anything.
+    <div className={cn('mx-auto max-w-7xl p-4', simulatorOpen ? 'pb-[50vh]' : 'pb-20')}>
       <header className="mb-4 flex flex-wrap items-center gap-3">
         <h1 className="text-lg font-semibold">Restaurant Ops Copilot</h1>
         <select
@@ -51,9 +53,6 @@ export function Dashboard({ restaurant, restaurants }: { restaurant: Restaurant;
         <span role="status" className="text-sm text-muted-foreground">
           {connected ? 'Live' : 'Connecting…'}
         </span>
-        <Button size="sm" variant="outline" className="ml-auto" onClick={() => setSimulatorOpen(!simulatorOpen)}>
-          Simulator
-        </Button>
       </header>
 
       {dashboard?.backlog && (
@@ -106,6 +105,18 @@ export function Dashboard({ restaurant, restaurants }: { restaurant: Restaurant;
         </div>
       </main>
 
+      {!simulatorOpen && (
+        <Button
+          size="icon"
+          variant="secondary"
+          className="fixed right-4 bottom-4 z-40 rounded-full shadow-lg"
+          aria-label="Simulator"
+          title="Simulator"
+          onClick={() => setSimulatorOpen(true)}
+        >
+          <ChevronUpIcon />
+        </Button>
+      )}
       <Simulator
         restaurantId={restaurant.id}
         finding={finding}
