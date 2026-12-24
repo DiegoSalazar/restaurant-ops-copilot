@@ -72,9 +72,14 @@ export function Dashboard({ restaurant, restaurants }: { restaurant: Restaurant;
           </p>
         )}
 
-        {/* On a phone, the panel replaces the list. On a wider screen, they sit side by side. */}
-        <main className="grid gap-6 lg:grid-cols-[24rem_1fr]">
-          <div className={cn(selectedId && 'hidden lg:block')}>
+        {/* On a phone, the panel replaces the list. On a wider screen, the list narrows to make room for it. */}
+        <main className="lg:flex lg:gap-6">
+          <div
+            className={cn(
+              'min-w-0 transition-[width] duration-200 ease-out motion-reduce:transition-none',
+              selectedId ? 'hidden lg:block lg:w-96' : 'w-full',
+            )}
+          >
             {dashboard ? (
               <FindingList
                 dashboard={dashboard}
@@ -86,38 +91,29 @@ export function Dashboard({ restaurant, restaurants }: { restaurant: Restaurant;
               <p className="text-sm text-muted-foreground">Loading…</p>
             )}
           </div>
-          <div
-            className={cn(
-              'relative self-start',
-              // Lighter than the page and raised above it, so the open finding is the focus.
-              selectedId ? 'rounded-xl border bg-card p-4 shadow-2xl shadow-black/60 lg:p-6' : 'hidden lg:block lg:p-6',
-            )}
-          >
-            {selectedId && (
-              <>
-                <Button size="sm" variant="ghost" className="mb-2 lg:hidden" onClick={() => select(null)}>
-                  Back to the list
-                </Button>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="absolute top-4 right-4 hidden lg:inline-flex"
-                  aria-label="Close finding"
-                  title="Close (Esc)"
-                  onClick={() => select(null)}
-                >
-                  <XIcon />
-                </Button>
-              </>
-            )}
-            {finding ? (
-              <FindingPanel key={finding.id} finding={finding} timezone={restaurant.timezone} act={act} />
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                {selectedId ? 'Loading…' : 'Select a finding to see its evidence and what to do next.'}
-              </p>
-            )}
-          </div>
+          {selectedId && (
+            // Lighter than the page and raised above it, so the open finding is the focus.
+            <div className="relative min-w-0 flex-1 animate-in self-start rounded-xl border bg-card p-4 shadow-2xl shadow-black/60 duration-200 fade-in-0 motion-reduce:animate-none lg:p-6">
+              <Button size="sm" variant="ghost" className="mb-2 lg:hidden" onClick={() => select(null)}>
+                Back to the list
+              </Button>
+              <Button
+                size="icon"
+                variant="ghost"
+                className="absolute top-4 right-4 hidden lg:inline-flex"
+                aria-label="Close finding"
+                title="Close (Esc)"
+                onClick={() => select(null)}
+              >
+                <XIcon />
+              </Button>
+              {finding ? (
+                <FindingPanel key={finding.id} finding={finding} timezone={restaurant.timezone} act={act} />
+              ) : (
+                <p className="text-sm text-muted-foreground">Loading…</p>
+              )}
+            </div>
+          )}
         </main>
       </div>
 
