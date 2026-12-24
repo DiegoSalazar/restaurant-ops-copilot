@@ -69,17 +69,7 @@ export function FindingPanel({ finding, timezone, act }: Props) {
         <Summary finding={finding} cite={cite} />
       </Section>
 
-      <Section title="What to do next">
-        {finding.actions.length ? (
-          <ul className="space-y-2">
-            {finding.actions.map((action) => (
-              <Action key={action.id} action={action} editable={open} citations={cite(action.eventIds)} act={act} />
-            ))}
-          </ul>
-        ) : (
-          <Muted>{noActions(finding)}</Muted>
-        )}
-      </Section>
+      <NextSteps finding={finding} editable={open} cite={cite} act={act} />
 
       <Section title="What we can't confirm">
         <ul className="list-disc space-y-1 pl-5 text-sm">
@@ -106,6 +96,49 @@ const Section = ({ title, children }: { title: string; children: ReactNode }) =>
 )
 
 const Muted = ({ children }: { children: ReactNode }) => <p className="text-sm text-muted-foreground">{children}</p>
+
+type NextStepsProps = { finding: FindingDetail; editable: boolean; cite: (eventIds: string[]) => ReactNode; act: Act }
+
+/** The part the manager acts on, so it's the only colored block in the panel. */
+function NextSteps({ finding, editable, cite, act }: NextStepsProps) {
+  const todo = finding.actions.filter((action) => action.status === 'todo')
+  const handled = finding.actions.filter((action) => action.status !== 'todo')
+  const callToAct = editable && todo.length > 0
+
+  return (
+    <section className={cn('space-y-3 rounded-xl border p-4', callToAct && 'border-emerald-500 bg-emerald-950/60')}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-lg font-semibold">What to do next</h3>
+        {callToAct && <span className="text-sm text-emerald-300">{plural(todo.length, 'step')} to do</span>}
+      </div>
+      {!finding.actions.length && <Muted>{noActions(finding)}</Muted>}
+      {editable && !todo.length && handled.length > 0 && (
+        <p className="text-sm">Every step is handled. Resolve this finding when the problem is over.</p>
+      )}
+      {todo.length > 0 && (
+        <ol className="space-y-2">
+          {todo.map((action, index) => (
+            <OpenAction
+              key={action.id}
+              action={action}
+              first={index === 0}
+              editable={editable}
+              citations={cite(action.eventIds)}
+              act={act}
+            />
+          ))}
+        </ol>
+      )}
+      {handled.length > 0 && (
+        <ul className="space-y-1.5">
+          {handled.map((action) => (
+            <HandledAction key={action.id} action={action} editable={editable} act={act} />
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
 
 function noActions(finding: FindingDetail) {
   if (finding.processing === 'failed') return 'No recommendations, because the analysis failed.'
@@ -185,53 +218,79 @@ const DISMISS_REASONS: Record<DismissReason, string> = {
   already_handled: 'Already handled',
 }
 
-type ActionProps = { action: ActionView; editable: boolean; citations: ReactNode; act: Act }
+type ActionProps = { action: ActionView; editable: boolean; act: Act }
+type ActionUpdate = { status: ActionView['status']; reason?: DismissReason }
 
-function Action({ action, editable, citations, act }: ActionProps) {
-  const save = (body: { status: ActionView['status']; reason?: DismissReason }) =>
-    act(`actions/${action.id}`, 'PATCH', body)
+const saveAction = (act: Act, action: ActionView, update: ActionUpdate) => act(`actions/${action.id}`, 'PATCH', update)
 
+/** The AI lists the most urgent step first, so that one stands out. */
+function OpenAction({
+  action,
+  first,
+  editable,
+  citations,
+  act,
+}: ActionProps & { first: boolean; citations: ReactNode }) {
+  const emphasized = first && editable
   return (
-    <li className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
-      <p className={cn('text-sm', action.status !== 'todo' && 'text-muted-foreground line-through')}>
-        {action.text} {citations}
-      </p>
-      {action.status !== 'todo' ? (
-        <div className="flex items-center gap-2 text-sm">
-          <span>
-            {action.status === 'done'
-              ? 'Done'
-              : `Dismissed: ${action.dismissReason ? DISMISS_REASONS[action.dismissReason].toLowerCase() : ''}`}
-          </span>
-          {editable && (
-            <Button size="xs" variant="ghost" onClick={() => save({ status: 'todo' })}>
-              Undo
-            </Button>
-          )}
-        </div>
-      ) : (
-        editable && (
-          <div className="flex gap-1.5">
-            <Button size="xs" variant="outline" onClick={() => save({ status: 'done' })}>
-              Done
-            </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button size="xs" variant="ghost">
-                  Dismiss
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {(Object.keys(DISMISS_REASONS) as DismissReason[]).map((reason) => (
-                  <DropdownMenuItem key={reason} onSelect={() => save({ status: 'dismissed', reason })}>
-                    {DISMISS_REASONS[reason]}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        )
+    <li
+      className={cn(
+        'flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-background p-3',
+        emphasized && 'border-emerald-500',
       )}
+    >
+      <div className="min-w-48 flex-1">
+        {emphasized && <p className="text-xs font-semibold text-emerald-300">Start here</p>}
+        <p className={emphasized ? 'text-base font-medium' : 'text-sm'}>
+          {action.text} {citations}
+        </p>
+      </div>
+      {editable && (
+        <div className="flex gap-1.5">
+          <Button
+            size="sm"
+            variant={first ? 'default' : 'outline'}
+            className={cn(first && 'bg-emerald-400 text-emerald-950 hover:bg-emerald-300')}
+            onClick={() => saveAction(act, action, { status: 'done' })}
+          >
+            Done
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" variant="ghost">
+                Dismiss
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {(Object.keys(DISMISS_REASONS) as DismissReason[]).map((reason) => (
+                <DropdownMenuItem
+                  key={reason}
+                  onSelect={() => saveAction(act, action, { status: 'dismissed', reason })}
+                >
+                  {DISMISS_REASONS[reason]}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      )}
+    </li>
+  )
+}
+
+function HandledAction({ action, editable, act }: ActionProps) {
+  const reason = action.dismissReason ? DISMISS_REASONS[action.dismissReason].toLowerCase() : ''
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-2 px-3 text-sm">
+      <span className="text-muted-foreground line-through">{action.text}</span>
+      <span className="flex items-center gap-2">
+        <span>{action.status === 'done' ? 'Done' : `Dismissed: ${reason}`}</span>
+        {editable && (
+          <Button size="xs" variant="ghost" onClick={() => saveAction(act, action, { status: 'todo' })}>
+            Undo
+          </Button>
+        )}
+      </span>
     </li>
   )
 }
