@@ -1,8 +1,8 @@
 'use client'
 
 import { cn } from 'cn'
-import { ChevronUpIcon } from 'lucide-react'
-import { useState } from 'react'
+import { ChevronUpIcon, XIcon } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useDashboard } from '@/hooks/use-dashboard'
 import type { Restaurant } from '@/server/views'
@@ -16,6 +16,24 @@ export function Dashboard({ restaurant, restaurants }: { restaurant: Restaurant;
   const { dashboard, finding, selectedId, connected, open, refresh } = useDashboard(restaurant.id)
   const [simulatorOpen, setSimulatorOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  const select = useCallback(
+    (id: string | null) => {
+      setError(null)
+      open(id)
+    },
+    [open],
+  )
+
+  useEffect(() => {
+    if (!selectedId) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      // An open menu or the simulator handles Escape first, and marks the event as used.
+      if (event.key === 'Escape' && !event.defaultPrevented) select(null)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [selectedId, select])
 
   const act: Act = async (path, method, body) => {
     setError(null)
@@ -62,10 +80,7 @@ export function Dashboard({ restaurant, restaurants }: { restaurant: Restaurant;
                 dashboard={dashboard}
                 timezone={restaurant.timezone}
                 selectedId={selectedId}
-                onSelect={(id) => {
-                  setError(null)
-                  open(id)
-                }}
+                onSelect={(id) => select(id === selectedId ? null : id)}
               />
             ) : (
               <p className="text-sm text-muted-foreground">Loading…</p>
@@ -73,15 +88,27 @@ export function Dashboard({ restaurant, restaurants }: { restaurant: Restaurant;
           </div>
           <div
             className={cn(
-              'self-start',
+              'relative self-start',
               // Lighter than the page and raised above it, so the open finding is the focus.
               selectedId ? 'rounded-xl border bg-card p-4 shadow-2xl shadow-black/60 lg:p-6' : 'hidden lg:block lg:p-6',
             )}
           >
             {selectedId && (
-              <Button size="sm" variant="ghost" className="mb-2 lg:hidden" onClick={() => open(null)}>
-                Back to the list
-              </Button>
+              <>
+                <Button size="sm" variant="ghost" className="mb-2 lg:hidden" onClick={() => select(null)}>
+                  Back to the list
+                </Button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="absolute top-4 right-4 hidden lg:inline-flex"
+                  aria-label="Close finding"
+                  title="Close (Esc)"
+                  onClick={() => select(null)}
+                >
+                  <XIcon />
+                </Button>
+              </>
             )}
             {finding ? (
               <FindingPanel key={finding.id} finding={finding} timezone={restaurant.timezone} act={act} />
