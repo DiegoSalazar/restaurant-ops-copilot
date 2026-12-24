@@ -386,4 +386,4 @@ Some places where I changed the direction:
 
 ## Build time
 
-About 2.5 hours, not counting a 30-minute break. Planning took about 20 more minutes.
+About 3 hours, not counting a 30-minute break. Planning took about 20 more minutes.
