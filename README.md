@@ -85,13 +85,13 @@ flowchart LR
   UI -->|"fetch the current data"| API
 ```
 
-- **Frontend** (Next.js, React): the ranked list, detail panel and simulator.
+- **Frontend** (Next.js, React): the ranked list, detail panel and simulator. One hook keeps the data current.
 - **API** (Next.js): validates and saves events, serves findings, saves actions. Never calls the AI.
 - **Database** (Postgres): the only permanent record.
 - **Queue** (pg-boss, same Postgres): holds jobs, notices dead workers, keeps failed jobs.
 - **Worker** (separate process): grouping, priority, AI calls, claim checks and retries.
 - **AI provider**: untrusted until code has checked its answer.
-- **Live updates**: messages carry only IDs and the browser fetches current data, so a lost or repeated one does no harm.
+- **Live updates**: Postgres `NOTIFY` and server-sent events carry only IDs, and the browser fetches current data, so a lost or repeated one does no harm.
 
 `POST /restaurants/:id/events` returns `202` new, `200` duplicate, `409` reused ID with different content, `400` invalid, `404` unknown restaurant, or `429` queue full.
 
@@ -111,11 +111,11 @@ flowchart LR
 **Claim checks:** every sentence must cite its events.
 
 1. **Code** rejects a sentence that cites an event outside the finding, uses a number its events don't contain, or claims something they don't show.
-2. **A second AI call** looks for what code can't see, such as "42 orders" for a 42-minute delay. It can only remove claims. If it fails, the code checks stand and the page says so.
+2. **A second AI call** looks for what code can't see, such as "42 orders" for a 42-minute delay. It must quote the unsupported words, code ignores a quote that isn't there, and it can only remove claims. If it fails, the code checks stand and the page says so.
 
 The AI gets one rewrite, with the reasons. Whatever fails again is removed.
 
-I tested the checks on 26 statements that Claude wrote and labeled, half of them unsupported. Code alone caught 1 of 13. With the 120B model it was 13 of 13, the same in three runs. Both wrongly rejected 1 of the 13 supported ones. The smaller 30B model caught 12 but wrongly rejected 4. The set is small and the prompt was tuned on it, so expect lower scores on real findings. To repeat it: `docker compose exec worker node_modules/.bin/tsx scripts/evaluate.ts`.
+I tested the checks on 26 statements that Claude wrote and labeled, half of them unsupported. Code alone caught 1 of 13. With the 120B model it was 13 of 13, the same in three runs. Both wrongly rejected 1 of the 13 supported ones. The smaller 30B model caught 12 but wrongly rejected 4. The set is small and the prompt was tuned on it, so expect lower scores on real findings. To repeat it with whichever model is set up: `docker compose exec worker node_modules/.bin/tsx scripts/evaluate.ts`.
 
 **Prompt injection:** customer text is sent as data, and the AI has no tools. At worst, a hostile review mislabels its own problem or plants a sentence, which still has to pass the checks.
 
@@ -123,7 +123,7 @@ I tested the checks on 26 statements that Claude wrote and labeled, half of them
 
 ### Duplicates
 
-Restaurant ID plus event ID is the primary key, so Postgres keeps one copy and the rest create no job. Each version of a finding's evidence gets at most one saved analysis. The simulator shows "Already received, no change".
+Restaurant ID plus event ID is the primary key, so Postgres keeps one copy and the rest create no job. Jobs are safe to repeat: an event belongs to one finding, and a unique index allows one saved analysis per version of its evidence. The simulator shows "Already received, no change".
 
 ### Out-of-order events
 
@@ -131,20 +131,29 @@ Events are grouped by their own times, so the sample gives the same finding in a
 
 ### Partial failure
 
-- **Crash after saving, before queuing:** can't happen. Both are one transaction.
-- **Worker dies mid-job:** a running worker gets the job after about 15 seconds.
+- **Crash after saving, before queuing:** can't happen. Both are one transaction, so no outbox is needed.
+- **Worker dies mid-job:** its heartbeat stops, and a running worker gets the job after about 15 seconds.
 - **Worker dies after finishing, before telling the queue:** the job runs again, sees the saved analysis, and changes nothing.
 - **AI times out, fails or returns the wrong shape:** three attempts, then the dead letter queue and a visible **Failed** state. Complaints fall back to keyword matching for grouping.
 
 ### Traffic spike
 
-- **Burst:** the API only saves and queues. Workers scale separately.
+- **Burst:** the API only saves and queues. Workers scale separately, with `--scale worker=4`.
 - **AI cost:** at most one waiting analysis per finding, 60 AI calls a minute across all workers, and 1,000 a day per restaurant. Over the minute limit, summaries wait and complaints are read by keywords.
 - **Tenant isolation:** at most 2 analyses at a time per restaurant, each with its own daily budget.
-- **Backpressure:** with 100,000 events waiting, the API answers `429`.
+- **Backpressure:** with 100,000 events waiting, the API answers `429` with a `Retry-After` header.
 - **UI:** it reads saved findings, and says "Processing is behind" when jobs wait more than 10 seconds.
 
-The 100,000-event result is in the slides. Beyond that, the median response took 14 ms (95th percentile 53 ms), and the last analysis finished 106 s after the last event. Postgres was the bottleneck. I measured this with 4 workers, 200 restaurants and the scripted AI, before adding the AI limits, the `429` check and the second claim check. A real model would hit its rate limit first.
+Measured with 100,000 events in 10 minutes, 4 workers, 200 restaurants and the scripted AI, on a MacBook (M2, 16 GB):
+
+| | Result |
+| --- | --- |
+| Accepted | 100,000 of 100,000 |
+| Response time, median / 95th percentile | 14 ms / 53 ms |
+| All grouped / all analyzed | 1.5 s / 106 s after the last event |
+| Analyses | 7,781, about 1 per 13 events |
+
+Postgres was the bottleneck, at about 5 of 8 cores. This was before I added the AI limits, the `429` check and the second claim check. The scripted AI skips the AI limits, and a real model would hit its provider's rate limit first.
 
 To repeat it, start with `--scale worker=4`, then run `docker compose exec web node_modules/.bin/tsx scripts/burst.ts --events 100000 --restaurants 200`.
 
@@ -178,9 +187,9 @@ The tests use real Postgres and the real queue, with only the AI scripted. Failu
 ## Known limitations
 
 - **Some false claims can still get through.** The second check makes mistakes both ways, and doesn't read the suggested next steps.
-- **A summary covers a finding's newest 40 events.** The priority counts them all.
+- **A summary covers a finding's newest 40 events.** The priority counts them all, and the page says when some are left out.
 - **Grouping is broad.** In a busy few hours, unrelated late orders share one finding.
-- **The real Claude API is untested.** The real model I used was NVIDIA's.
+- **The Claude provider is tested only with a stubbed client.** The real model I used was NVIDIA's.
 - **English only, and no login.** Anyone who can open the app can see every restaurant.
 
 ## Product answers
