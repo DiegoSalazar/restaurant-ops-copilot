@@ -89,7 +89,13 @@ export function Dashboard({ restaurant, restaurants }: { restaurant: Restaurant;
             <p className="text-sm text-muted-foreground">Loading…</p>
           )}
         </div>
-        <div className={cn('lg:border-l lg:pl-6', !selectedId && 'hidden lg:block')}>
+        <div
+          className={cn(
+            'self-start',
+            // Lighter than the page and raised above it, so the open finding is the focus.
+            selectedId ? 'rounded-xl border bg-card p-4 shadow-2xl shadow-black/60 lg:p-6' : 'hidden lg:block lg:p-6',
+          )}
+        >
           {selectedId && (
             <Button size="sm" variant="ghost" className="mb-2 lg:hidden" onClick={() => open(null)}>
               Back to the list
