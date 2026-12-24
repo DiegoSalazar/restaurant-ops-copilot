@@ -4,6 +4,21 @@ A shift manager opens one screen, sees the most urgent problem first, knows what
 
 The main idea: **the AI writes, and code checks what it wrote.** The assignment's own sample finding mentions "multiple customers" and the "evening shift", but its three events support neither. This app rejects both claims and keeps the rest.
 
+```mermaid
+%%{init: {"flowchart": {"rankSpacing": 22, "wrappingWidth": 600}}}%%
+flowchart TB
+    plan["<b>Planning: about 2 h</b><br/>Questions, design decisions, written plan"]
+    b1["<b>Build 1: about 15 min, from 4 PM</b><br/>Event API, queue, worker, grouping, priorities, Docker"]
+    br(["Break: 30 min"])
+    b2["<b>Build 2: about 4 h, from 4:45 PM</b><br/>Dashboard, simulator, claim checks, real AI model,<br/>crash recovery, 100,000-event test"]
+    di(["Dinner: 1 h"])
+    b3["<b>Build 3: about 1.5 h, from 10 PM</b><br/>Second claim check, shared AI limits, faster large findings"]
+    done["<b>Done at 11:30 PM: 5.5 to 6 h of building</b><br/>All seven event types work, 112 tests pass"]
+    plan --> b1 --> br --> b2 --> di --> b3 --> done
+```
+
+*How the work went on December 23, 2026. Clock times are approximate, in Eastern time.*
+
 ## Run it
 
 You need Docker. No API key is required.
