@@ -54,7 +54,7 @@ export function Dashboard({ restaurant, restaurants }: { restaurant: Restaurant;
     // The space at the bottom keeps the simulator and its button from covering anything.
     <div className={simulatorOpen ? 'pb-[60vh]' : 'pb-20'}>
       <Header restaurant={restaurant} restaurants={restaurants} connected={connected} />
-      <div className="mx-auto max-w-7xl p-4 pt-6">
+      <div className="mx-auto max-w-screen-2xl p-4 pt-6">
         {dashboard?.backlog && (
           <p role="status" className="mb-4 rounded-lg border border-amber-500 p-3 text-sm text-amber-300">
             Processing is behind: {plural(dashboard.backlog.waiting, 'update')} waiting, the oldest for{' '}

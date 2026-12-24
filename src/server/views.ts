@@ -13,12 +13,16 @@ import { getAiFailure, type AiFailure } from './simulator'
 
 export type Restaurant = { id: string; name: string; timezone: string }
 
+export type CitedText = { text: string; event_ids: string[] }
+
 export type FindingSummary = {
   id: string
   state: 'open' | 'resolved' | 'merged'
   priority: Priority
   priorityReason: string
   issue: string
+  /** Null until an analysis has succeeded. Empty when none of its sentences passed our checks. */
+  summary: CitedText[] | null
   topAction: string | null
   evidenceCount: number
   evidenceVersion: number
@@ -51,7 +55,6 @@ export type DashboardView = {
   aiFailure: AiFailure | null
 }
 
-export type CitedText = { text: string; event_ids: string[] }
 export type DismissReason = 'not_accurate' | 'not_useful' | 'already_handled'
 export type ActionView = {
   id: string
@@ -82,8 +85,6 @@ export type FindingDetail = FindingSummary & {
   mergedInto: string | null
   previousFindingId: string | null
   lastError: string | null
-  /** Null until an analysis has succeeded. Empty when none of its sentences passed our checks. */
-  summary: CitedText[] | null
   /** Counts worked out in code, for when there is no AI summary. */
   plainSummary: string
   unknowns: string[]
@@ -109,6 +110,7 @@ type FindingRow = {
   previous_finding_id: string | null
   updated_at: Date
   issue: string | null
+  statements: CitedText[] | null
   provider: string | null
   top_action: string | null
   evidence_count: number
@@ -116,7 +118,7 @@ type FindingRow = {
 }
 
 const SELECT_FINDINGS = `
-  select f.*, a.issue, a.provider,
+  select f.*, a.issue, a.statements, a.provider,
          (select text from actions where finding_id = f.id and status = 'todo' order by id limit 1) as top_action,
          (select count(*)::int from finding_events where finding_id = f.id) as evidence_count,
          array(select distinct unnest(e.problems)
@@ -125,7 +127,7 @@ const SELECT_FINDINGS = `
                 where fe.finding_id = f.id) as problems
     from findings f
     left join lateral (
-      select issue, provider from analyses where finding_id = f.id and status = 'ready' order by id desc limit 1
+      select issue, statements, provider from analyses where finding_id = f.id and status = 'ready' order by id desc limit 1
     ) a on true`
 
 function toSummary(row: FindingRow): FindingSummary {
@@ -135,6 +137,7 @@ function toSummary(row: FindingRow): FindingSummary {
     priority: row.priority,
     priorityReason: row.priority_reason,
     issue: row.issue ?? plainIssue(PROBLEMS.filter((p) => row.problems.includes(p))),
+    summary: row.statements,
     topAction: row.top_action,
     evidenceCount: row.evidence_count,
     evidenceVersion: row.evidence_version,
@@ -209,7 +212,6 @@ type AnalysisRow = {
   provider: string
   model: string
   attempts: number
-  statements: CitedText[]
   rejected: AnalysisView['rejected']
   raw_output: unknown
   error: string | null
@@ -243,7 +245,6 @@ export async function getFinding(restaurantId: string, findingId: string): Promi
       mergedInto: row.merged_into,
       previousFindingId: row.previous_finding_id,
       lastError: row.last_error,
-      summary: ready?.statements ?? null,
       plainSummary: plainSummary(buildFacts(evidence)),
       unknowns: buildUnknowns(evidence),
       actions: actions.rows,

@@ -82,6 +82,9 @@ describe('what the manager can do', () => {
       lastError: null,
       failure: null,
     })
+    expect((await getDashboard(target.restaurantId)).open).toMatchObject([
+      { summary: [{ text: '1 event mentions late deliveries.', event_ids: ['evt_1001'] }] },
+    ])
     expect(await eventStatuses(target.restaurantId)).toEqual(['ready'])
   })
 

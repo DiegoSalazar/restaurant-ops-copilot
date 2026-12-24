@@ -22,6 +22,7 @@ export function FindingList({ dashboard, timezone, selectedId, onSelect }: Props
               finding={finding}
               timezone={timezone}
               selected={finding.id === selectedId}
+              expanded={!selectedId}
               onSelect={() => onSelect(finding.id)}
             />
           </li>
@@ -66,9 +67,18 @@ function Incoming({ events }: { events: IncomingEvent[] }) {
   )
 }
 
-type CardProps = { finding: FindingSummary; timezone: string; selected: boolean; onSelect: () => void }
+type CardProps = {
+  finding: FindingSummary
+  timezone: string
+  selected: boolean
+  /** With no finding open, the list has room to show more about each one. */
+  expanded: boolean
+  onSelect: () => void
+}
 
-function FindingCard({ finding, timezone, selected, onSelect }: CardProps) {
+function FindingCard({ finding, timezone, selected, expanded, onSelect }: CardProps) {
+  const summary = finding.summary?.map((sentence) => sentence.text).join(' ')
+
   return (
     <button
       type="button"
@@ -76,13 +86,32 @@ function FindingCard({ finding, timezone, selected, onSelect }: CardProps) {
       aria-pressed={selected}
       className={cn(
         'w-full space-y-2 rounded-lg border p-3 text-left hover:bg-accent',
+        expanded && 'space-y-3 p-4',
         selected && 'border-foreground bg-accent',
       )}
     >
       <FindingBadges finding={finding} />
-      <p className="font-medium">{finding.issue}</p>
-      {finding.topAction && <p className="text-sm">Next: {finding.topAction}</p>}
+      {expanded ? (
+        <div className="grid gap-x-8 gap-y-3 md:grid-cols-2">
+          <div className="space-y-1">
+            <p className="text-lg font-medium">{finding.issue}</p>
+            {summary && <p className="text-sm">{summary}</p>}
+          </div>
+          {finding.topAction && (
+            <div className="space-y-1">
+              <p className="text-sm text-mint">What to do next</p>
+              <p className="text-sm">{finding.topAction}</p>
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
+          <p className="font-medium">{finding.issue}</p>
+          {finding.topAction && <p className="text-sm">Next: {finding.topAction}</p>}
+        </>
+      )}
       <p className="text-xs text-muted-foreground">
+        {expanded && `Priority is ${finding.priority}: ${finding.priorityReason} · `}
         Supported by {plural(finding.evidenceCount, 'event')} · Updated {formatTime(finding.updatedAt, timezone)}
       </p>
     </button>
