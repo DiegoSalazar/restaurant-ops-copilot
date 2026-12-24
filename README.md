@@ -438,4 +438,4 @@ Sauce's logo, favicon and colors come from getsauce.com and are used only for th
 
 ## Build time
 
-About 4.5 hours, not counting a 30-minute break. Planning took about 20 more minutes.
+About 4.5 hours, not counting a 30-minute break and an hour for dinner. Planning took about 20 more minutes.
