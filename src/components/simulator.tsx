@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
+import { EVENT_LABELS, type EventType } from '@/core/events'
 import type { AiFailure } from '@/server/simulator'
 import type { FindingDetail } from '@/server/views'
 import {
@@ -10,6 +11,7 @@ import {
   lateDelivery,
   promptInjection,
   sampleEvents,
+  SAMPLES,
   type DemoEvent,
 } from './simulator-events'
 
@@ -23,6 +25,8 @@ type Props = {
 }
 
 type Reply = { status?: string; message?: string; errors?: { field: string; message: string }[] }
+
+const toJson = (event: unknown) => JSON.stringify(event, null, 2)
 
 const describe = (reply: Reply) => {
   if (reply.status === 'accepted') return 'Accepted'
@@ -86,14 +90,43 @@ export function Simulator({ restaurantId, finding, aiFailure, open, onOpenChange
     <Sheet open={open} onOpenChange={onOpenChange} modal={false}>
       <SheetContent
         side="bottom"
-        className="max-h-[50vh] gap-0 overflow-y-auto pb-4"
+        className="left-auto max-h-[50vh] w-full max-w-4xl gap-0 overflow-y-auto rounded-tl-xl border-l pb-4"
         onInteractOutside={(event) => event.preventDefault()}
       >
         <SheetHeader>
           <SheetTitle>Simulator</SheetTitle>
           <SheetDescription>Sends events to the same endpoint a real integration would use.</SheetDescription>
         </SheetHeader>
-        <div className="grid gap-6 px-4 md:grid-cols-3">
+        <div className="grid gap-6 px-4 md:grid-cols-2">
+          <div className="space-y-2">
+            {/* Always shows its first option, so the same sample can be picked twice for a new ID. */}
+            <select
+              aria-label="Sample event"
+              className="w-full rounded-md border px-2 py-1 text-sm"
+              value=""
+              onChange={(event) => setJson(toJson(SAMPLES[event.target.value as EventType]()))}
+            >
+              <option value="" disabled>
+                Load a sample event…
+              </option>
+              {Object.keys(SAMPLES).map((type) => (
+                <option key={type} value={type}>
+                  {EVENT_LABELS[type as EventType]}
+                </option>
+              ))}
+            </select>
+            <Textarea
+              aria-label="Event JSON"
+              className="h-44 font-mono text-xs md:text-xs"
+              placeholder='{"event_id": "evt_1", "type": "refund", ...}'
+              value={json}
+              onChange={(event) => setJson(event.target.value)}
+            />
+            <div className="flex gap-2">
+              {button('Send JSON', sendJson, !json.trim())}
+              {button('Copy last event here', () => setJson(toJson(last)), !last)}
+            </div>
+          </div>
           <div className="space-y-3">
             <div className="flex flex-wrap gap-2">
               {button('Late delivery', () => void send(lateDelivery()))}
@@ -120,23 +153,10 @@ export function Simulator({ restaurantId, finding, aiFailure, open, onOpenChange
                 <option value="malformed">Malformed output</option>
               </select>
             </label>
+            <ul aria-live="polite" className="space-y-1 text-sm text-muted-foreground">
+              {log.length ? log.map((line, index) => <li key={index}>{line}</li>) : <li>Responses appear here.</li>}
+            </ul>
           </div>
-          <div className="space-y-2">
-            <Textarea
-              aria-label="Event JSON"
-              className="max-h-40 font-mono text-xs md:text-xs"
-              placeholder='{"event_id": "evt_1", "type": "refund", ...}'
-              value={json}
-              onChange={(event) => setJson(event.target.value)}
-            />
-            <div className="flex gap-2">
-              {button('Send JSON', sendJson, !json.trim())}
-              {button('Copy last event here', () => setJson(JSON.stringify(last, null, 2)), !last)}
-            </div>
-          </div>
-          <ul aria-live="polite" className="space-y-1 text-sm text-muted-foreground">
-            {log.length ? log.map((line, index) => <li key={index}>{line}</li>) : <li>Responses appear here.</li>}
-          </ul>
         </div>
       </SheetContent>
     </Sheet>
