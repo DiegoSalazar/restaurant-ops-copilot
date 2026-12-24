@@ -3,7 +3,7 @@ import type { Evidence } from '@/core/evidence'
 import type { Problem } from '@/core/problems'
 import sample from '../examples/sample-events.json'
 
-/** Fixed findings, each with statements that we labeled by hand. */
+/** Fixed findings, each with statements labeled as supported or not. Claude wrote and labeled them. */
 type Statement = { text: string; cites: number[]; supported: boolean }
 export type Case = { name: string; evidence: Evidence[]; statements: Statement[] }
 

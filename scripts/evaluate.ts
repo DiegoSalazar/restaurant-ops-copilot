@@ -26,7 +26,7 @@ const inputFor = ({ evidence }: Case): AnalysisInput => ({
   handledActions: [],
 })
 
-/** Runs our labeled statements through both checks. */
+/** Runs the labeled statements through both checks. */
 async function scoreChecks(test: Case) {
   const claims: Claim[] = test.statements.map(({ text, cites }) => ({
     text,

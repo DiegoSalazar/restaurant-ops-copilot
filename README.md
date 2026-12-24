@@ -24,6 +24,8 @@ ANTHROPIC_API_KEY=your-key
 AI_BASE_URL=https://integrate.api.nvidia.com/v1
 AI_API_KEY=your-key
 AI_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b
+# Optional: a stronger model for the second claim check
+AI_JUDGE_MODEL=nvidia/nemotron-3.5-super-vl-120b-a12b
 AI_REQUEST_OPTIONS='{"chat_template_kwargs":{"enable_thinking":false}}'
 ```
 
@@ -98,12 +100,27 @@ flowchart LR
 | Validates events and removes duplicates | Names the problems in customer text |
 | Groups events and sets the priority | Writes the title and summary |
 | Checks every claim the AI makes | Suggests next steps |
+| Limits how many AI calls are made | Gives the title and summary a second check |
 
 **Grouping:** an event joins an open finding if they share an order, or a problem less than 4 hours apart.
 
 **Priority:** High is a delay of 40+ minutes, two customer reports of one problem, or a closed store. Medium is a delay of 20+ minutes, one customer report, a cancellation or a refund.
 
-**Claim checks:** every sentence must cite its events. Code rejects one that cites an event outside the finding, uses a number its events don't support, or claims something they don't show, such as "multiple customers". The AI gets one rewrite, with the reasons. Whatever fails again is removed.
+**Claim checks:** every sentence must cite its events, and gets checked twice.
+
+1. **Code** rejects a sentence that cites an event outside the finding, uses a number its events don't contain, or claims something they don't show, such as "multiple customers".
+2. **A second AI call** reads the title and summary for what code can't see, such as a delay of 42 minutes described as 42 orders. It has to quote the unsupported words, and code ignores an objection to words that aren't there. It can only remove claims. If it fails, the code checks stand and the page says so.
+
+The AI gets one rewrite, with the reasons. Whatever fails again is removed.
+
+Scores on 26 statements that Claude wrote and labeled:
+
+| | Code alone | Code and the 120B model |
+| --- | --- | --- |
+| Unsupported statements caught | 1 of 13 | 13 of 13 |
+| Supported statements wrongly rejected | 1 of 13 | 1 of 13 |
+
+The result was the same in three runs. It's a small set of mostly hard cases, and the prompt was tuned on it, so expect lower scores on real findings. The smaller 30B model caught 12 but wrongly rejected 4. `docker compose exec worker node_modules/.bin/tsx scripts/evaluate.ts` repeats the test with whichever model is set up.
 
 **Prompt injection:** customer text is sent as data, and the AI has no tools. A hostile review can at worst mislabel its own problem or plant a sentence, which still has to pass the checks.
 
@@ -111,7 +128,7 @@ flowchart LR
 
 ### Duplicates
 
-The restaurant ID and event ID are the primary key, so Postgres picks one winner and the rest create no job. Jobs are safe to repeat: an event belongs to one finding, and each version of the evidence gets one saved analysis. The simulator shows "Already received, no change".
+The restaurant ID and event ID are the primary key, so Postgres picks one winner and the rest create no job. Jobs are safe to repeat: an event belongs to one finding, and each version of the evidence gets at most one saved analysis. The simulator shows "Already received, no change".
 
 ### Out-of-order events
 
@@ -137,21 +154,23 @@ I ran the full 100,000 events in 10 minutes: 4 workers, 200 restaurants and the 
 | Analyses | 7,781, about 1 per 13 events |
 
 - **Burst:** the API only saves and queues. Workers scale separately, with `--scale worker=4`.
-- **AI cost:** each finding has at most one waiting analysis, however many events arrive. Each worker runs 4 at once.
-- **Fairness:** one restaurant gets at most 2 analyses at a time.
-- **Backpressure:** the queue absorbs it. Senders aren't slowed down yet.
+- **AI cost:** each finding has at most one waiting analysis, however many events arrive. All workers share a limit of 60 AI calls a minute, and each restaurant gets 1,000 a day. Over the minute limit, summaries wait and complaints are read by keywords.
+- **Fairness:** one restaurant gets at most 2 analyses at a time, and can't spend another's daily budget.
+- **Backpressure:** the queue can hold the whole spike. With 100,000 events waiting, the API answers `429` and asks the sender to try again later.
 - **UI:** it reads saved findings, and says "Processing is behind" when jobs wait more than 10 seconds.
 - **Limits:** Postgres was the bottleneck, at about 5 of 8 cores. A real model hits its provider's rate limit first.
+
+I measured this before adding the AI limits, the `429` check and the second claim check. The scripted AI doesn't use the AI limits.
 
 To repeat it, start with `--scale worker=4`, then run `docker compose exec web node_modules/.bin/tsx scripts/burst.ts --events 100000 --restaurants 200`.
 
 ### Concurrency
 
-Grouping takes a Postgres lock per restaurant, never held during an AI call. An analysis is saved only if the evidence is still the version the AI saw. A unique index backs that up.
+Grouping takes a Postgres lock per restaurant, never held during an AI call. An analysis never replaces a newer one, and a unique index allows one per version of the evidence. If events arrive during the AI call, the summary is saved, but the finding stays on **Updating** until the next one.
 
 ### If Redis is lost
 
-Nothing breaks, because Redis isn't used. The queue, locks and notifications are in Postgres, next to the data they protect. If Postgres is down, the app can't accept events, and senders have to retry.
+Nothing breaks and nothing is lost, because Redis isn't used. The queue, locks and notifications are in Postgres, next to the data they protect. If Postgres is down, the app can't accept events, and senders have to retry.
 
 ## Tests
 
@@ -163,23 +182,23 @@ docker run -d --name copilot-test-db -e POSTGRES_PASSWORD=postgres -p 5432:5432 
 npm test
 ```
 
-They run the real queue on real Postgres, with only the AI scripted. The failure tests cover a worker killed mid-analysis, the same event five times at once, every arrival order, AI timeouts and malformed output, evidence arriving during an AI call, and prompt injection.
+They run the real queue on real Postgres, with only the AI scripted. The failure tests cover a worker killed mid-analysis, the same event five times at once, every arrival order, AI timeouts and malformed output, evidence arriving during an AI call, AI limits running out, a full queue, and prompt injection.
 
 ## Key decisions
 
 - **Postgres for everything.** Less to run, and an event and its job can share a transaction.
-- **Code checks claims, not a second AI.** The same sentence always gets the same answer, with a reason to show.
+- **Code checks claims first, and a second AI only adds to that.** Code gives the same answer every time, with a reason to show. The AI covers what rules can't.
 - **Code sets the priority.** Managers have to trust the order, so it follows rules they can read.
 - **Plain SQL.** The locks and transactions are the hard part, and an ORM would hide them.
 
 ## Known limitations
 
-- **The claim checker catches specific mistakes. It doesn't understand sentences.** It wrongly accepts "Items were missing from 42 orders" (42 is the delay in minutes), "Several people reported missing items" and "The kitchen was understaffed". Tests record all three.
-- **A finding that never stops getting events** keeps its old summary until there's a pause.
-- **Findings with thousands of events get slow,** because each new event reloads all the evidence.
+- **Some false claims can still get through.** The second check is an AI, so it makes mistakes in both directions, and it doesn't read the suggested next steps.
+- **A summary covers the newest 40 events of a finding.** The priority counts them all, and the page says when some are left out.
 - **Grouping is broad.** In a busy few hours, unrelated late orders share one finding.
 - **The Claude provider is tested only with a stubbed client.** The real model I used was NVIDIA's.
-- **English only**, and no login.
+- **English only.**
+- **No login,** because the assignment doesn't ask for one. Anyone who can open the app can see every restaurant.
 
 ## Product answers
 
@@ -194,18 +213,18 @@ They run the real queue on real Postgres, with only the AI scripted. The failure
 - **Stop if:** after a month, most findings are things managers already knew.
 - **Build next:** text alerts, then an owner's view across locations.
 - **How feedback improves it:** each "Not accurate" dismissal becomes a test case for the prompts and the checks.
-- **Beyond the assignment:** claim checking, "What we can't confirm", and catching the two unsupported claims in the sample.
+- **Beyond the assignment:** claim checking, a way to score it, "What we can't confirm", and catching the two unsupported claims in the sample.
 
 ## What I would do with one more day
 
-- Add a second AI call that judges whether the events support each claim, to cover the checker's limits.
-- Compare models on a fixed set of findings, including the real Claude API.
+- Label real findings with operators, to replace my small test set.
+- Score more models on it, including the real Claude API.
 - Host it at a public URL.
 
 ## What I would change before production
 
 - **Access:** login, separate data per restaurant, signed event requests, and no simulator.
-- **Load:** answer `429` when the queue is too long, share one AI limit between workers, and set a daily AI budget per restaurant.
+- **Load:** move the queue out of Postgres, with an outbox table to keep events and jobs together, and set AI budgets in money instead of calls.
 - **Monitoring:** alerts on queue age, dead letters, AI failures and rejected claims.
 - **Customer data:** a retention policy, and personal details removed before text reaches the AI.
 
@@ -213,6 +232,6 @@ They run the real queue on real Postgres, with only the AI scripted. The failure
 
 Claude interviewed me about the design, and I made the decisions. Claude wrote most of the code in stages, and I ran, reviewed and tested each one. I overruled it on scope, for example by supporting every event type the assignment lists instead of the sample's three.
 
-**Build time:** about 5 hours, not counting breaks. Planning took about 20 more minutes.
+**Build time:** about 5.5 hours, not counting breaks. Planning took about 20 more minutes.
 
 **Credits:** Sauce's logo, favicon and colors come from getsauce.com and are used only for this assignment. The restaurant logos are made up. The Ops Copilot lettering is drawn from [Alfa Slab One](https://fonts.google.com/specimen/Alfa+Slab+One), an open-licensed font.
