@@ -8,16 +8,18 @@ The main idea: **the AI writes, and code checks what it wrote.** The assignment'
 %%{init: {"flowchart": {"rankSpacing": 22, "wrappingWidth": 600}}}%%
 flowchart TB
     plan["<b>Planning: about 2 h</b><br/>Questions, design decisions, written plan"]
-    b1["<b>Build 1: about 15 min, from 4 PM</b><br/>Event API, queue, worker, grouping, priorities, Docker"]
-    br(["Break: 30 min"])
-    b2["<b>Build 2: about 4 h, from 4:45 PM</b><br/>Dashboard, simulator, claim checks, real AI model,<br/>crash recovery, 100,000-event test"]
-    di(["Dinner: 1 h"])
-    b3["<b>Build 3: about 1.5 h, from 10 PM</b><br/>Second claim check, shared AI limits, faster large findings"]
-    done["<b>Done at 11:30 PM: 5.5 to 6 h of building</b><br/>All seven event types work, 112 tests pass"]
-    plan --> b1 --> br --> b2 --> di --> b3 --> done
+    b1["<b>Build 1: about 2.5 h</b><br/>Event API, queue, worker, dashboard, simulator,<br/>claim checks, real AI model, crash recovery"]
+    br1(["Break: 30 min"])
+    b2["<b>Build 2: about 1 h</b><br/>Clearer next steps, Sauce branding, edge-case samples"]
+    br2(["Break: 30 min"])
+    b3["<b>Build 3: about 30 min</b><br/>100,000-event results, better AI rewrites, worker crash button"]
+    di(["Dinner: 1.5 h"])
+    b4["<b>Build 4: about 1 h</b><br/>Second claim check, shared AI limits, faster large findings"]
+    done["<b>Done: about 5 h of building</b><br/>All seven event types work, 112 tests pass"]
+    plan --> b1 --> br1 --> b2 --> br2 --> b3 --> di --> b4 --> done
 ```
 
-*How the work went on December 23, 2026. Clock times are approximate, in Eastern time.*
+*December 23, 2026. Building ran from about 4 PM to 11:30 PM Eastern, including 2.5 hours of breaks. Times are approximate.*
 
 ## Run it
 
@@ -247,6 +249,6 @@ They run the real queue on real Postgres, with only the AI scripted. The failure
 
 Claude interviewed me about the design, and I made the decisions. Claude wrote most of the code in stages, and I ran, reviewed and tested each one. I changed its direction in places. For example, it suggested a smallest release with only late deliveries and missing items, and I widened that to all seven event types.
 
-**Build time:** between 5.5 and 6 hours, not counting breaks. Planning took about 2 more hours, including gaps between messages.
+**Build time:** about 5 hours, not counting breaks. Planning took about 2 more hours, including gaps between messages.
 
 **Credits:** Sauce's logo, favicon and colors come from getsauce.com and are used only for this assignment. The restaurant logos are made up. The Ops Copilot lettering is drawn from [Alfa Slab One](https://fonts.google.com/specimen/Alfa+Slab+One), an open-licensed font.
