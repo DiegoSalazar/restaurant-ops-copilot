@@ -11,7 +11,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import type { Restaurant } from '@/server/views'
 import { RestaurantIcon } from './restaurant-icon'
-import logo from './sauce-logo.svg'
+import opsLogo from './ops-logo.svg'
+import sauceLogo from './sauce-logo.svg'
 
 type Props = { restaurant: Restaurant; restaurants: Restaurant[]; connected: boolean }
 
@@ -19,9 +20,11 @@ export function Header({ restaurant, restaurants, connected }: Props) {
   return (
     <header className="border-b-2 border-sauce bg-card shadow-lg shadow-black/40">
       <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center gap-x-5 gap-y-3 px-4 py-4">
-        {/* A plain img, because next/image does nothing useful for an SVG this small. */}
-        <img src={logo.src} alt="Sauce" className="h-7 w-auto" />
-        <h1 className="border-l pl-5 text-xl font-semibold">Restaurant Ops Copilot</h1>
+        {/* Plain img tags, because next/image does nothing useful for SVGs this small. */}
+        <img src={sauceLogo.src} alt="Sauce" className="h-7 w-auto" />
+        <h1 className="border-l pl-5">
+          <img src={opsLogo.src} alt="Restaurant Ops Copilot" className="h-12 w-auto" />
+        </h1>
         <div className="flex items-center gap-4 sm:ml-auto">
           <span role="status" className="flex items-center gap-2 text-sm">
             <span aria-hidden className={cn('size-2 rounded-full', connected ? 'bg-mint' : 'animate-pulse bg-gold')} />

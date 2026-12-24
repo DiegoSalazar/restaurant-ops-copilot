@@ -434,7 +434,7 @@ Some places where I changed the direction:
 
 ## Credits
 
-Sauce's logo, favicon and colors come from getsauce.com and are used only for this assignment. The restaurant logos are made up.
+Sauce's logo, favicon and colors come from getsauce.com and are used only for this assignment. The restaurant logos and the Ops Copilot logo are made up. The Ops Copilot lettering is drawn from [Alfa Slab One](https://fonts.google.com/specimen/Alfa+Slab+One), an open-licensed font.
 
 ## Build time
 
