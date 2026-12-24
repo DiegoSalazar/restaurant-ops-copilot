@@ -132,14 +132,15 @@ export function Simulator({ restaurantId, finding, aiFailure, open, onOpenChange
     <Sheet open={open} onOpenChange={onOpenChange} modal={false}>
       <SheetContent
         side="bottom"
-        className="left-auto max-h-[60vh] w-full max-w-4xl gap-0 overflow-y-auto rounded-tl-xl border-l pb-4"
+        className="left-auto max-h-[60vh] w-full max-w-4xl gap-0 rounded-tl-xl border-l"
         onInteractOutside={(event) => event.preventDefault()}
       >
         <SheetHeader>
           <SheetTitle>Simulator</SheetTitle>
           <SheetDescription>Sends events to the same endpoint a real integration would use.</SheetDescription>
         </SheetHeader>
-        <div className="grid gap-6 px-4 md:grid-cols-2">
+        {/* Only this part scrolls, so the title and the close button stay in place. */}
+        <div className="grid min-h-0 gap-6 overflow-y-auto px-4 pb-4 md:grid-cols-2">
           <div className="space-y-2">
             {/* Always shows its first option, so the same sample can be picked twice for a new ID. */}
             <select

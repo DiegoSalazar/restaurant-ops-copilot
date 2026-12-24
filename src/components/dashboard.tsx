@@ -96,20 +96,23 @@ export function Dashboard({ restaurant, restaurants }: { restaurant: Restaurant;
           </div>
           {selectedId && (
             // Lighter than the page and raised above it, so the open finding is the focus.
-            <div className="relative min-w-0 flex-1 animate-in self-start rounded-xl border bg-card p-4 shadow-2xl shadow-black/60 duration-200 fade-in-0 motion-reduce:animate-none lg:p-6">
+            <div className="min-w-0 flex-1 animate-in self-start rounded-xl border bg-card p-4 shadow-2xl shadow-black/60 duration-200 fade-in-0 motion-reduce:animate-none lg:p-6">
               <Button size="sm" variant="ghost" className="mb-2 lg:hidden" onClick={() => select(null)}>
                 Back to the list
               </Button>
-              <Button
-                size="icon"
-                variant="ghost"
-                className="absolute top-4 right-4 hidden lg:inline-flex"
-                aria-label="Close finding"
-                title="Close (Esc)"
-                onClick={() => select(null)}
-              >
-                <XIcon />
-              </Button>
+              {/* Stays in the corner while the page scrolls. It has no height, so it takes no space. */}
+              <div className="sticky top-4 z-10 -mt-2 -mr-2 mb-2 hidden h-0 justify-end lg:flex">
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="bg-card"
+                  aria-label="Close finding"
+                  title="Close (Esc)"
+                  onClick={() => select(null)}
+                >
+                  <XIcon />
+                </Button>
+              </div>
               {finding ? (
                 <FindingPanel key={finding.id} finding={finding} timezone={restaurant.timezone} act={act} />
               ) : (
