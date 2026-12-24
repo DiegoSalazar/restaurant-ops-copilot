@@ -4,6 +4,8 @@ A shift manager opens one screen, sees the most urgent problem first, knows what
 
 The main idea: **the AI writes, and code checks what it wrote.** The assignment's own sample finding mentions "multiple customers" and the "evening shift", but its three events support neither. This app rejects both claims and keeps the rest.
 
+**[View the slides](https://docs.google.com/presentation/d/1HeYphqCwXMNgSmeck_HECXH3BR09jKupfCJUNj4-5XE/edit?usp=sharing)**
+
 ![Timeline of December 23, 2026, Eastern time. Planning, 2 h: questions, design decisions, written plan. Build 1, 2.5 h: event API, queue, worker, dashboard, simulator, claim checks, real AI model, crash recovery. Break, 30 min. Build 2, 1 h: clearer next steps, Sauce branding, edge-case samples. Break, 30 min. Build 3, 30 min: 100,000-event results, AI rewrites, crash button. Dinner, 1.5 h. Build 4, 1 h: second claim check, shared AI limits, faster large findings. Done at 11:30 PM after about 5 h of building, with all seven event types working and 112 tests passing. Times are approximate.](docs/build-timeline.svg)
 
 ## Run it
