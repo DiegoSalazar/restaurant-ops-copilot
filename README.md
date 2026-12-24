@@ -206,7 +206,7 @@ They run the real queue on real Postgres, with only the AI scripted. The failure
 - **Decision:** what do I deal with right now, and what's the first step?
 - **Assumptions:** event IDs are stable and times are correct; the same problem within 4 hours is probably related; the priority thresholds match what managers find urgent.
 - **Left out:** login, text alerts, a view across locations, real integrations, and contacting customers.
-- **Smallest release:** one restaurant, the sample's three event types, a ranked list with evidence, and Done and Dismiss.
+- **Smallest release:** one restaurant, all seven event types the assignment lists, a ranked list with evidence, and Done and Dismiss.
 - **First metric:** the share of high-priority findings with an action marked Done within 30 minutes.
 - **Largest risk:** after a few wrong or obvious findings, the manager stops looking.
 - **Validate with five operators:** show them findings from their own last week. Did you know this already? Would you have acted? Is anything wrong?
@@ -230,8 +230,8 @@ They run the real queue on real Postgres, with only the AI scripted. The failure
 
 ## How AI was used
 
-Claude interviewed me about the design, and I made the decisions. Claude wrote most of the code in stages, and I ran, reviewed and tested each one. I overruled it on scope, for example by supporting every event type the assignment lists instead of the sample's three.
+Claude interviewed me about the design, and I made the decisions. Claude wrote most of the code in stages, and I ran, reviewed and tested each one. I changed its direction in places. For example, it suggested a smallest release with only late deliveries and missing items, and I widened that to all seven event types.
 
-**Build time:** between 5.5 and 6 hours, not counting breaks. Planning took about 20 more minutes.
+**Build time:** between 5.5 and 6 hours, not counting breaks. Planning took about 2 more hours, including gaps between messages.
 
 **Credits:** Sauce's logo, favicon and colors come from getsauce.com and are used only for this assignment. The restaurant logos are made up. The Ops Copilot lettering is drawn from [Alfa Slab One](https://fonts.google.com/specimen/Alfa+Slab+One), an open-licensed font.
