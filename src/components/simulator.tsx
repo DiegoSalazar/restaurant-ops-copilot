@@ -196,7 +196,7 @@ export function Simulator({ restaurantId, finding, aiFailure, open, onOpenChange
               {button(bursting ? 'Sending…' : '1,000 events', () => void burst(), bursting)}
             </ButtonGroup>
             <label className="flex items-center gap-2 text-sm">
-              Make the AI fail
+              Simulate the AI
               <select
                 className="rounded-md border px-2 py-1"
                 value={aiFailure ?? ''}
@@ -205,6 +205,7 @@ export function Simulator({ restaurantId, finding, aiFailure, open, onOpenChange
                 <option value="">Off</option>
                 <option value="timeout">Timeout</option>
                 <option value="malformed">Malformed output</option>
+                <option value="unsupported_claims">Unsupported claims</option>
               </select>
             </label>
             <ul aria-live="polite" className="space-y-1 text-sm text-muted-foreground">

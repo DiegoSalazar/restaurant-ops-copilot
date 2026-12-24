@@ -63,7 +63,10 @@ export function Dashboard({ restaurant, restaurants }: { restaurant: Restaurant;
         )}
         {dashboard?.aiFailure && (
           <p className="mb-4 rounded-lg border border-amber-500 p-3 text-sm text-amber-300">
-            The simulator is making every AI summary fail ({dashboard.aiFailure}). Turn it off in the simulator.
+            {dashboard.aiFailure === 'unsupported_claims'
+              ? 'The simulator is writing every AI summary, with unsupported claims for our checks to catch.'
+              : `The simulator is making every AI summary fail (${dashboard.aiFailure}).`}{' '}
+            Turn it off in the simulator.
           </p>
         )}
         {error && (

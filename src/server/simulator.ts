@@ -1,9 +1,12 @@
 import { setTimeout as sleep } from 'node:timers/promises'
+import { createAi, type Ai } from '@/ai'
+import { fakeProvider } from '@/ai/fake'
 import { AiError, type AiProvider } from '@/ai/provider'
 import { config } from '@/config'
 import { pool, type Client } from './db'
 
-export type AiFailure = 'timeout' | 'malformed'
+/** What the simulator makes the AI do wrong. Unsupported claims are caught, so that analysis still succeeds. */
+export type AiFailure = 'timeout' | 'malformed' | 'unsupported_claims'
 
 export async function getAiFailure(client: Pick<Client, 'query'> = pool): Promise<AiFailure | null> {
   const { rows } = await client.query<{ ai_failure: AiFailure | null }>('select ai_failure from simulator')
@@ -27,18 +30,58 @@ async function crashIfAsked() {
   process.kill(process.pid, 'SIGKILL')
 }
 
+/** What the scripted AI does under each setting. */
+const SCRIPTS: Record<AiFailure, AiProvider['writeAnalysis']> = {
+  timeout: async () => {
+    throw new AiError('AI call timed out (simulated)')
+  },
+  malformed: async () => ({ simulated: 'This is not the shape we asked for' }),
+
+  /** The assignment's own sample finding, word for word. Two of its claims go beyond the events. */
+  unsupported_claims: async ({ evidence }, _signal, correction) => {
+    const event_ids = evidence.map(({ event }) => event.event_id)
+    const cite = (text: string) => ({ text, event_ids })
+    return {
+      issue: 'Repeated missing items and delivery delays',
+      summary: [
+        cite(
+          correction
+            ? 'Two reports mention missing items, and one order was delayed by 42 minutes.'
+            : 'Multiple customers reported missing items, including one order delayed by 42 minutes.',
+        ),
+      ],
+      actions: [
+        cite(
+          correction
+            ? 'Review the packaging workflow'
+            : 'Review the packaging workflow during the evening shift',
+        ),
+        cite('Contact the affected customer'),
+        cite('Check whether delays are concentrated with a specific delivery provider'),
+      ],
+    }
+  },
+}
+
 /**
- * Lets the demo break the AI or the worker on purpose. The switches are in the database because the buttons are in
- * the web app and the AI runs in the worker. Only the summary call breaks, so events still get grouped.
+ * Lets the demo crash the worker, or script the AI's summaries. The switches are in the database
+ * because the buttons are in the web app and the AI runs in the worker. Reading text is left alone,
+ * so events still get grouped. A scripted answer goes through the same checks as a real one, and is
+ * saved as the fake AI's, whatever model is configured.
  */
-export const withSimulatedFailures = (provider: AiProvider): AiProvider => ({
-  ...provider,
-  async writeAnalysis(input, signal, correction) {
+export const withSimulator = (ai: Ai): Ai => ({
+  ...ai,
+  async writeAnalysis(input) {
     await crashIfAsked()
-    const failure = await getAiFailure()
-    if (!failure) return provider.writeAnalysis(input, signal, correction)
-    await sleep(config.fakeAiDelayMs, undefined, { signal })
-    if (failure === 'timeout') throw new AiError('AI call timed out (simulated)')
-    return { simulated: 'This is not the shape we asked for' }
+    const setting = await getAiFailure()
+    if (!setting) return ai.writeAnalysis(input)
+    const scripted: AiProvider = {
+      ...fakeProvider,
+      async writeAnalysis(...args) {
+        await sleep(config.fakeAiDelayMs, undefined, { signal: args[1] })
+        return SCRIPTS[setting](...args)
+      },
+    }
+    return createAi(scripted).writeAnalysis(input)
   },
 })

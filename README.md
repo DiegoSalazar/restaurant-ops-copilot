@@ -98,6 +98,19 @@ If something looks stuck, check the logs with `docker compose logs web worker --
 
 You can also send the sample from a terminal with `examples/send-sample.sh`. Its event IDs are fixed, so sending it twice shows that duplicates change nothing.
 
+### Watch code reject the AI's claims
+
+The assignment's sample finding makes two claims that its three events don't support. This setting makes the AI write that finding word for word, so you can see both get caught. It works without an API key.
+
+1. Start with an empty database, as above. In the simulator, set **Simulate the AI** to **Unsupported claims**. A banner says the simulator is writing the summaries.
+2. Click **Assignment sample**. After about 6 seconds, the finding says "Two reports mention missing items, and one order was delayed by 42 minutes."
+3. Open the finding, then **How this was made** at the bottom. It lists the two rejected claims and why:
+   - "Multiple customers reported missing items…", because the events do not identify customers
+   - "…during the evening shift", because the events do not say which shift it was
+4. Set **Simulate the AI** back to **Off**.
+
+The first answer was rejected, and the AI was asked once more with the reasons. The second answer is what you see. It's always labeled **Simulated**, even when a real model is configured.
+
 ### Nothing lost, nothing doubled
 
 This sends one event twice, then kills the worker in the middle of the analysis. It needs `docker compose up`, because the hot reload mode doesn't restart a crashed worker.
@@ -425,4 +438,4 @@ Sauce's logo, favicon and colors come from getsauce.com and are used only for th
 
 ## Build time
 
-About 4 hours, not counting a 30-minute break. Planning took about 20 more minutes.
+About 4.5 hours, not counting a 30-minute break. Planning took about 20 more minutes.

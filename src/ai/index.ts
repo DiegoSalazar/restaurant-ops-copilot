@@ -38,6 +38,7 @@ async function call<T>(schema: z.ZodType<T>, run: (signal: AbortSignal) => Promi
 /**
  * One attempt: ask, repair the shape once if needed, then check every claim. Claims that fail get
  * one rewrite. Whatever still fails is dropped, and all rejections are kept for the manager to see.
+ * The result says which provider wrote it.
  */
 async function writeCheckedAnalysis(provider: AiProvider, input: AnalysisInput) {
   const ask = (correction?: Correction) =>
@@ -49,13 +50,14 @@ async function writeCheckedAnalysis(provider: AiProvider, input: AnalysisInput) 
     return ask({ previous: error.rawOutput, problems: [error.message] })
   })
   const draft = check(first.output)
-  if (!draft.rejected.length) return { output: draft.checked, rejected: [], raw: [first.raw] }
+  if (!draft.rejected.length) return { provider, output: draft.checked, rejected: [], raw: [first.raw] }
 
   const problems = draft.rejected.map(({ text, reason }) => `"${text}" was rejected: ${reason}`)
   try {
     const second = await ask({ previous: first.output, problems })
     const rewrite = check(second.output)
     return {
+      provider,
       output: rewrite.checked,
       rejected: [...draft.rejected, ...rewrite.rejected],
       raw: [first.raw, second.raw],
@@ -63,7 +65,7 @@ async function writeCheckedAnalysis(provider: AiProvider, input: AnalysisInput) 
   } catch (error) {
     // The first answer was usable apart from the rejected claims, so keep the rest of it.
     if (!(error instanceof AiError)) throw error
-    return { output: draft.checked, rejected: draft.rejected, raw: [first.raw] }
+    return { provider, output: draft.checked, rejected: draft.rejected, raw: [first.raw] }
   }
 }
 

@@ -1,6 +1,6 @@
 import type { PgBoss } from 'pg-boss'
 import type { Ai } from '@/ai'
-import { AiError, type Analysis } from '@/ai/provider'
+import { AiError, type AiProvider, type Analysis } from '@/ai/provider'
 import { config, maxAttempts } from '@/config'
 import type { Evidence } from '@/core/evidence'
 import type { Rejection } from '@/core/claims'
@@ -31,7 +31,7 @@ export async function analyzeFinding(boss: PgBoss, ai: Ai, job: AnalyzeJob): Pro
       handledActions,
     })
 
-    await saveAnalysis(ai, job, version, result)
+    await saveAnalysis(job, version, result)
 
     return { done: true }
   } catch (error) {
@@ -73,9 +73,9 @@ async function startAnalysis(findingId: string): Promise<Work> {
   })
 }
 
-type Result = { output: Analysis; rejected: Rejection[]; raw: unknown[] }
+type Result = { provider: AiProvider; output: Analysis; rejected: Rejection[]; raw: unknown[] }
 
-async function saveAnalysis(ai: Ai, job: AnalyzeJob, version: number, { output, rejected, raw }: Result) {
+async function saveAnalysis(job: AnalyzeJob, version: number, { provider, output, rejected, raw }: Result) {
   await transaction(async (client) => {
     const { rows } = await client.query<{ failed_attempts: number }>(
       `update findings
@@ -94,8 +94,8 @@ async function saveAnalysis(ai: Ai, job: AnalyzeJob, version: number, { output, 
       [
         job.findingId,
         version,
-        ai.provider.name,
-        ai.provider.model,
+        provider.name,
+        provider.model,
         rows[0].failed_attempts + 1,
         output.issue,
         JSON.stringify(output.summary),
