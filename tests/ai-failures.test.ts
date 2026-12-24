@@ -2,6 +2,7 @@ import type { PgBoss } from 'pg-boss'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { fakeProvider } from '@/ai/fake'
 import { AiError, type AiProvider, type AnalysisInput } from '@/ai/provider'
+import { config } from '@/config'
 import { pool } from '@/server/db'
 import { getFinding } from '@/server/views'
 import { newRestaurant, openFindings, sampleFor, send, startWorker, waitFor, waitForGrouped, waitForSettled } from './harness'
@@ -66,6 +67,20 @@ describe('when the AI misbehaves', () => {
     await waitFor('the dead letter', async () => (await deadLetters(finding.id)) === 1)
     const { rows } = await pool.query('select status from events where restaurant_id = $1', [restaurantId])
     expect(rows).toEqual([{ status: 'failed' }])
+  })
+
+  it('gives up on an AI that never answers, even if it ignores being cancelled', async () => {
+    const usual = config.aiTimeoutMs
+    config.aiTimeoutMs = 100
+    try {
+      behavior = () => new Promise(() => {})
+      const restaurantId = await newRestaurant()
+      await send(boss, restaurantId, sampleFor(restaurantId)[0])
+      expect(await waitForFailed(restaurantId)).toMatchObject({ last_error: 'AI call timed out after 0.1s' })
+      expect(calls).toBe(3)
+    } finally {
+      config.aiTimeoutMs = usual
+    }
   })
 
   it('falls back to plain counts when none of the AI’s claims pass, and records why', async () => {

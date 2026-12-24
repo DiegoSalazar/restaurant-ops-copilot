@@ -54,6 +54,8 @@ GROUPING_CONCURRENCY=1
 AI_TIMEOUT_MS=60000
 ```
 
+This small local model is for trying the app offline. In my tests it was slower than NVIDIA's and sometimes wrote false statements.
+
 To go back to the scripted AI without touching `.env`, start the app with `AI_ENV_FILE=none docker compose up --build`.
 
 ### Develop with hot reload
@@ -154,6 +156,17 @@ flowchart LR
   UI -->|"fetch the current data"| API
 ```
 
+| Part | Responsible for |
+| --- | --- |
+| **Frontend** (Next.js, React) | One page per restaurant: a ranked list, a side panel for the selected finding, and the simulator. The server sends the page, and one React hook, `useDashboard`, keeps its data current. It makes one request at a time, so a burst of changes can't flood the server |
+| **API** (Next.js routes) | Validating and saving events, returning findings, and saving what the manager does. It never calls the AI |
+| **Database** (Postgres) | The only permanent record: events, findings, evidence, the AI answers we used or gave up on, and the manager's actions |
+| **Queue** (pg-boss, in the same Postgres) | Holding jobs until a worker is free, noticing dead workers, and keeping jobs that failed for good |
+| **Worker** (a separate process) | Grouping, priority, AI calls, claim checks and retries |
+| **AI provider** | Text only. Its answer is untrusted until code has checked its shape and its claims |
+
+How an event reaches the screen:
+
 1. **The API** validates the event, saves it together with its job, and answers `202`. It never waits for the AI.
 2. **The group job** works out which problems the event reports. Structured events need no AI. It then adds the event to an open finding or starts a new one, and sets the priority.
 3. **The analyze job** waits 3 seconds so related events can arrive. It asks the AI for a summary and actions, checks each claim, and saves the result only if the evidence hasn't changed meanwhile.
@@ -166,13 +179,14 @@ flowchart LR
 | `202 accepted` | New, valid event |
 | `200 duplicate` | Same ID, same content |
 | `409 conflict` | Same ID, different content. The original is kept |
-| `400 invalid` | Bad or unknown fields, listed by name |
+| `400 invalid` | Missing or invalid fields, listed by name, or an unknown event type. Extra fields are kept |
+| `404 not_found` | Unknown restaurant |
 
 ## What the AI does and what code does
 
 | Code | AI |
 | --- | --- |
-| Validates events and removes duplicates | Reads complaints and reviews, and names the problems they report |
+| Validates events and removes duplicates | Reads customer text, such as complaints and reviews, and names the problems it reports |
 | Decides which events belong together | Writes the title and summary |
 | Sets the priority, with a reason | Suggests next steps |
 | Counts reports and finds the longest delay | |
@@ -203,11 +217,20 @@ The AI gets one chance to rewrite, with the reasons. Whatever fails again is rem
 
 ### Duplicate events
 
-The restaurant ID and event ID together are the primary key, so Postgres decides which copy is first, even when several arrive at the same instant. The others get `200 duplicate` and create no job. Every job is also safe to repeat, because an event can belong to only one finding and each version of the evidence can have only one saved analysis.
+The restaurant ID and event ID together are the primary key, so Postgres decides which copy is first, even when several arrive at the same instant. The others get `200 duplicate` and create no job. Every job is also safe to repeat, because an event can belong to only one finding and each version of the evidence can have only one saved analysis. That analysis replaces the open recommendations instead of adding to them.
+
+In the simulator, a duplicate shows "Already received, no change", and the finding stays as it was.
 
 ### Events that arrive out of order
 
-Grouping compares the times in the events, not the times they arrived, and the timeline is sorted the same way. The assignment's three events give the same finding in all six orders. A late event raises the finding's evidence version, which triggers a new analysis.
+Grouping compares the times in the events, not the times they arrived, and the timeline is sorted the same way. The assignment's three events give the same finding in all six orders.
+
+When later evidence arrives:
+
+- **The finding is updated, not replaced.** It keeps its ID, and the priority is worked out again at once. If the new event links two findings, they merge.
+- **The summary and open recommendations are written again** from all the evidence. Actions marked Done or Dismissed stay.
+- **Analysis waits 3 seconds**, so events that arrive together share one AI call.
+- **The dashboard shows Updating** and keeps the previous summary, labeled as such, until the new one is ready.
 
 The exception is an event that arrives after its finding was resolved. It starts a new finding, linked to the old one, so a manager's decision isn't quietly reopened.
 
@@ -232,7 +255,9 @@ The exception is an event that arrives after its finding was resolved. It starts
 - **Accepting is separate from processing.** The API does one short transaction per event, and the queue holds the rest.
 - **A burst doesn't mean an AI call per event.** Each finding has at most one waiting analysis job, and that job reads all the evidence there is when it starts.
 - **AI calls have limits.** A worker runs 4 analyses at once. One restaurant gets at most 2 at a time, however many workers there are, so a busy one can't block the others.
-- **The manager is told.** If a job has been ready for more than 10 seconds and hasn't started, the page says "Processing is behind" and shows how much is waiting.
+- **Spending is limited, but not capped.** Sharing one analysis between many events and limiting calls at once both keep the cost down. There's no daily budget yet.
+- **There's no pushback on senders yet.** The queue takes everything, and Postgres disk space is the limit. In production, the API should answer `429` when the queue is too long.
+- **The page stays usable.** It reads saved findings and never waits for a worker. If a job has been ready for more than 10 seconds and hasn't started, the page says "Processing is behind" and shows how much is waiting.
 
 I measured this by sending 1,000 events at that rate to three restaurants, with one worker and the scripted AI, in Docker on a MacBook (M2, 16 GB). `scripts/burst.ts` repeats the test.
 
@@ -249,7 +274,7 @@ The first run exposed a mistake: each worker slot waited up to a second after ev
 
 After the fix, one worker groups about 77 events per second, so it still falls behind during a spike and catches up afterwards. By simple arithmetic, 100,000 events would take about 22 minutes, 12 of them after the spike ends. I haven't tested that many, and a real model reads complaints more slowly than the scripted one, which takes 0.3 seconds.
 
-To go faster, run more workers, and raise the limit per restaurant if a single one is the bottleneck. After that, the AI provider's rate is the limit, because every complaint and review needs a call to read it.
+To go faster, run more workers, and raise the limit per restaurant if a single one is the bottleneck. After that, the AI provider's rate is the limit, because each event with customer text needs a call to read it.
 
 ### Concurrency
 
@@ -282,6 +307,7 @@ They run the real queue against real Postgres, with only the AI scripted. These 
 | The three sample events in all six orders, and all at once | The same finding every time |
 | AI outage that ends in time | The finding shows a retry, then completes on the third attempt |
 | AI that never answers in the right shape | Three attempts, a dead letter, and a failed finding that keeps its evidence |
+| AI that never answers | Each call is cut off at the time limit, and the finding fails visibly after three attempts |
 | Evidence that arrives during an AI call | The outdated answer is dropped |
 | The assignment's sample finding, word for word | Exactly two claims are rejected |
 | A backlog of 40 events | One worker clears it without pausing between jobs |
@@ -314,6 +340,12 @@ They run the real queue against real Postgres, with only the AI scripted. These 
 
 - **Primary user:** the manager on shift at one restaurant.
 - **Decision it supports:** what do I deal with right now, and what's the first step?
+- **Assumptions:**
+  - Each event has an ID that stays the same when it's sent again, and a correct time.
+  - Reports of the same problem less than 4 hours apart are probably related.
+  - The priority thresholds above match what managers find urgent.
+  - One manager handles a restaurant's problems at a time.
+- **Intentionally left out:** login, alerts by text or phone, a view across locations, connections to real delivery or order systems, and contacting customers from the app. None of them is needed to find out whether managers trust and act on the findings.
 - **Smallest release:** one restaurant, the three event types in the sample (delivery delay, complaint, negative review), a ranked list with evidence, and Done and Dismiss.
 - **First metric:** the share of high-priority findings with an action marked Done within 30 minutes.
 - **Supporting metrics:** the share of findings resolved, and weekly events of each type per 100 orders.
