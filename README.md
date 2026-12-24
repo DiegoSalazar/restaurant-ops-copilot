@@ -285,22 +285,31 @@ The exception is an event that arrives after its finding was resolved. It starts
 - **There's no pushback on senders yet.** The queue takes everything, and Postgres disk space is the limit. In production, the API should answer `429` when the queue is too long.
 - **The page stays usable.** It reads saved findings and never waits for a worker. If a job has been ready for more than 10 seconds and hasn't started, the page says "Processing is behind" and shows how much is waiting.
 
-I measured this by sending 1,000 events at that rate to three restaurants, with one worker and the scripted AI, in Docker on a MacBook (M2, 16 GB). `scripts/burst.ts` repeats the test.
+I tested the whole spike with four workers and the scripted AI, in Docker on a MacBook (M2, 16 GB). The events were spread over 200 restaurants, like a chain. `scripts/burst.ts` repeats the test.
 
-| | First run | After a fix |
+| | 100,000 events in 10 minutes |
+| --- | --- |
+| Accepted (`202`) | 100,000 of 100,000 |
+| Response time, median / 95th percentile | 14 ms / 53 ms |
+| All events in a finding after | 601.5 s, 1.5 s after the last event was sent |
+| All findings analyzed after | 706.2 s |
+| Findings | 1,200 |
+| Analysis jobs | 7,781, about 1 for every 13 events |
+
+- **Grouping kept up.** It was usually about 20 events behind. Near the end it fell about 650 behind, or 4 seconds, and caught up as the spike finished.
+- **Summaries ran late.** About 1,050 analyses were waiting for most of the spike, so a summary could be a minute or two behind its events. That number stayed level because it depends on the number of findings, not events.
+- **Postgres is the limit on one machine.** Late in the test it was using about 5 of the 8 cores, and each worker less than half of one. In a separate profile, the queue's own queries were the largest part of that work. More workers would add little, so the next step is moving the queue out of Postgres.
+- **A real model would be slower.** About 3 in 10 of these events need an AI call to read their text, so the provider's rate limit comes first. In a trial with a real model, the provider answered `429`. Those events were grouped by keywords instead. Workers don't share a limit on AI calls yet.
+
+An earlier test with one worker exposed a mistake. Each worker slot waited up to a second after every job, even with hundreds waiting. This is 1,000 events at the same rate, sent to three restaurants:
+
+| | Before the fix | After |
 | --- | --- | --- |
-| Accepted (`202`) | 1,000 of 1,000 | 1,000 of 1,000 |
-| Response time, median / 95th percentile | 4 ms / 57 ms | 3 ms / 47 ms |
-| Most jobs waiting at once | 536 | 520 |
 | All events in a finding after | 73.0 s | 13.0 s |
 | All findings analyzed after | 77.9 s | 20.7 s |
-| Analysis jobs for 1,000 events | 224 | 50 |
+| Analysis jobs | 224 | 50 |
 
-The first run exposed a mistake: each worker slot waited up to a second after every job, even with hundreds waiting. A test now covers it.
-
-After the fix, one worker groups about 77 events per second, so it still falls behind during a spike and catches up afterwards. By simple arithmetic, 100,000 events would take about 22 minutes, 12 of them after the spike ends. I haven't tested that many, and a real model reads complaints more slowly than the scripted one, which takes 0.3 seconds.
-
-To go faster, run more workers, and raise the limit per restaurant if a single one is the bottleneck. After that, the AI provider's rate is the limit, because each event with customer text needs a call to read it.
+One worker groups about 77 events per second, which is why the full spike needs several. A test now covers the mistake.
 
 ### Concurrency
 
@@ -394,7 +403,7 @@ They run the real queue against real Postgres, with only the AI scripted. These 
 
 - **Access:** login, and permissions that keep each restaurant's data separate. Remove the simulator.
 - **Trusted senders:** signed event requests, so nobody can post fake complaints.
-- **Load:** answer `429` when the queue is too long, and give each restaurant a daily AI budget.
+- **Load:** answer `429` when the queue is too long, share one limit on AI calls between all workers, and give each restaurant a daily AI budget.
 - **Monitoring:** alerts on queue age, dead letters, AI failures, and the share of claims rejected.
 - **Customer data:** a retention policy, removal of personal details before text reaches the AI, and a provider agreement that rules out training on it.
 - **Operations:** database backups, more than one worker, and deploys that let running jobs finish.
