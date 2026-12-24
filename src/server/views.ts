@@ -85,6 +85,8 @@ export type FindingDetail = FindingSummary & {
   mergedInto: string | null
   previousFindingId: string | null
   lastError: string | null
+  /** How many of the newest events the AI reads for a summary. */
+  summaryEventLimit: number
   /** Counts worked out in code, for when there is no AI summary. */
   plainSummary: string
   unknowns: string[]
@@ -245,6 +247,7 @@ export async function getFinding(restaurantId: string, findingId: string): Promi
       mergedInto: row.merged_into,
       previousFindingId: row.previous_finding_id,
       lastError: row.last_error,
+      summaryEventLimit: config.analysisEventLimit,
       plainSummary: plainSummary(buildFacts(evidence)),
       unknowns: buildUnknowns(evidence),
       actions: actions.rows,

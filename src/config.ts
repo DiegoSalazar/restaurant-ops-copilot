@@ -28,6 +28,8 @@ export const config = {
 
   /** Wait after new evidence before calling the AI, so a burst costs one call. */
   analysisDelaySeconds: number('ANALYSIS_DELAY_SECONDS', 3),
+  /** The AI reads this many of a finding's newest events, so a huge finding can't become a huge request. */
+  analysisEventLimit: number('ANALYSIS_EVENT_LIMIT', 40),
   /** Waits before the second and third attempt. Their count sets the number of attempts. */
   retryWaitsSeconds: [number('RETRY_WAIT_1_SECONDS', 3), number('RETRY_WAIT_2_SECONDS', 7)],
   /** See src/ai/select.ts for how these choose a provider. */

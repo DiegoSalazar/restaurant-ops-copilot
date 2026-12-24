@@ -4,7 +4,7 @@ import type { Ai } from '@/ai'
 import { config } from '@/config'
 import type { Evidence } from '@/core/evidence'
 import { customerText, type OpsEvent } from '@/core/events'
-import { prioritize } from '@/core/priority'
+import { addTotals, prioritize, totalsOf, type Totals } from '@/core/priority'
 import { keywordProblems, structuredProblems, type Problem } from '@/core/problems'
 import { pool, transaction, type Client } from './db'
 import { notifyChange } from './notify'
@@ -37,7 +37,11 @@ export async function groupEvent(boss: PgBoss, ai: Ai, { restaurantId, eventId }
 
     const matches = await findRelated(client, restaurantId, eventId, 'open')
     const findingId = matches[0] ?? (await createFinding(client, restaurantId, eventId))
-    for (const other of matches.slice(1)) await mergeInto(client, findingId, other)
+    let totals = addTotals(await loadTotals(client, findingId), totalsOf([{ event, problems }]))
+    for (const other of matches.slice(1)) {
+      totals = addTotals(totals, await loadTotals(client, other))
+      await mergeInto(client, findingId, other)
+    }
 
     await client.query('insert into finding_events (restaurant_id, event_id, finding_id) values ($1, $2, $3)', [
       restaurantId,
@@ -46,15 +50,13 @@ export async function groupEvent(boss: PgBoss, ai: Ai, { restaurantId, eventId }
     ])
 
     // Change the row before queuing: the analysis job locks it, so it always sees this version.
-    const evidence = await loadEvidence(client, findingId)
-    const { priority, reason } = prioritize(evidence)
-
+    const { priority, reason } = prioritize(totals)
     await client.query(
       `update findings
           set evidence_version = evidence_version + 1, analysis_status = 'analyzing', failed_attempts = 0,
-              last_error = null, priority = $2, priority_reason = $3, updated_at = now()
+              last_error = null, priority = $2, priority_reason = $3, totals = $4, updated_at = now()
         where id = $1`,
-      [findingId, priority, reason],
+      [findingId, priority, reason, JSON.stringify(totals)],
     )
     await enqueueAnalysis(boss, client, { restaurantId, findingId }, config.analysisDelaySeconds)
     await notifyChange(client, { restaurantId, findingId, eventId })
@@ -138,16 +140,24 @@ async function mergeInto(client: Client, target: string, source: string) {
   await notifyChange(client, { restaurantId: rows[0]!.restaurant_id, findingId: source })
 }
 
-export async function loadEvidence(client: Pick<Client, 'query'>, findingId: string): Promise<Evidence[]> {
+/** Call this before adding or moving events. A finding from before we kept totals is counted here, once. */
+async function loadTotals(client: Client, findingId: string): Promise<Totals> {
+  const { rows } = await client.query<{ totals: Totals | null }>('select totals from findings where id = $1', [findingId])
+  return rows[0]?.totals ?? totalsOf(await loadEvidence(client, findingId))
+}
+
+/** In the order things happened. With a limit, only the newest events. */
+export async function loadEvidence(client: Client, findingId: string, limit?: number): Promise<Evidence[]> {
   const { rows } = await client.query<{ payload: OpsEvent; problems: Problem[] }>(
     `select e.payload, e.problems
        from finding_events fe
        join events e on e.restaurant_id = fe.restaurant_id and e.event_id = fe.event_id
       where fe.finding_id = $1
-      order by e.occurred_at, e.event_id`,
-    [findingId],
+      order by e.occurred_at desc, e.event_id desc
+      limit $2`,
+    [findingId, limit ?? null],
   )
-  return rows.map((row) => ({ event: row.payload, problems: row.problems }))
+  return rows.reverse().map((row) => ({ event: row.payload, problems: row.problems }))
 }
 
 /** Called when grouping has failed for good, so the event doesn't look like it's still running. */

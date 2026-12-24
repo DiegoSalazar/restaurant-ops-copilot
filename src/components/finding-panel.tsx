@@ -165,6 +165,11 @@ function Summary({ finding, cite }: SummaryProps) {
       {(finding.processing === 'updating' || finding.processing === 'retrying') && (
         <p className="text-sm text-blue-300">New evidence arrived. This is the previous summary.</p>
       )}
+      {finding.evidenceCount > finding.summaryEventLimit && (
+        <Muted>
+          Written from the newest {finding.summaryEventLimit} of {finding.evidenceCount} events.
+        </Muted>
+      )}
       {finding.summary.length === 0 && (
         <>
           <p>{finding.plainSummary}</p>

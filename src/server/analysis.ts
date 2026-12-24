@@ -13,15 +13,15 @@ import { enqueueAnalysis, QUEUES, type AnalyzeJob } from './queue'
 export type Outcome = { done: true } | { done: false; error: string }
 
 /**
- * Step 2 of processing: ask the AI about a finding's current evidence and save the result only if
- * that evidence is still current. Safe to run repeatedly and by several workers.
+ * Step 2 of processing: ask the AI about a finding's current evidence and save the result, unless a
+ * newer one is already saved. Safe to run repeatedly and by several workers.
  */
 export async function analyzeFinding(boss: PgBoss, ai: Ai, job: AnalyzeJob): Promise<Outcome> {
   const work = await startAnalysis(job.findingId)
   if (work.kind === 'nothing_to_do') return { done: true }
   if (work.kind === 'already_failed') return { done: false, error: work.error }
 
-  const { version, evidence, timeZone, handledActions } = work
+  const { version, evidence, eventIds, timeZone, handledActions } = work
   try {
     const result = await ai.writeAnalysis({
       evidence,
@@ -31,7 +31,7 @@ export async function analyzeFinding(boss: PgBoss, ai: Ai, job: AnalyzeJob): Pro
       handledActions,
     })
 
-    await saveAnalysis(job, version, result)
+    await saveAnalysis(job, version, eventIds, result)
 
     return { done: true }
   } catch (error) {
@@ -43,7 +43,15 @@ export async function analyzeFinding(boss: PgBoss, ai: Ai, job: AnalyzeJob): Pro
 type Work =
   | { kind: 'nothing_to_do' }
   | { kind: 'already_failed'; error: string }
-  | { kind: 'analyze'; version: number; evidence: Evidence[]; timeZone: string; handledActions: string[] }
+  | {
+      kind: 'analyze'
+      version: number
+      evidence: Evidence[]
+      /** Every event this analysis settles, including any too old to be sent to the AI. */
+      eventIds: string[]
+      timeZone: string
+      handledActions: string[]
+    }
 
 async function startAnalysis(findingId: string): Promise<Work> {
   return transaction(async (client) => {
@@ -63,10 +71,18 @@ async function startAnalysis(findingId: string): Promise<Work> {
       `select text from actions where finding_id = $1 and status <> 'todo'`,
       [findingId],
     )
+    const unsettled = await client.query<{ event_id: string }>(
+      `select e.event_id
+         from finding_events fe
+         join events e on e.restaurant_id = fe.restaurant_id and e.event_id = fe.event_id
+        where fe.finding_id = $1 and e.status <> 'ready'`,
+      [findingId],
+    )
     return {
       kind: 'analyze',
       version: finding.evidence_version,
-      evidence: await loadEvidence(client, findingId),
+      evidence: await loadEvidence(client, findingId, config.analysisEventLimit),
+      eventIds: unsettled.rows.map((row) => row.event_id),
       timeZone: finding.timezone,
       handledActions: handled.rows.map((row) => row.text),
     }
@@ -75,16 +91,28 @@ async function startAnalysis(findingId: string): Promise<Work> {
 
 type Result = { provider: AiProvider; output: Analysis; rejected: Rejection[]; raw: unknown[] }
 
-async function saveAnalysis(job: AnalyzeJob, version: number, { provider, output, rejected, raw }: Result) {
+/**
+ * If evidence arrived during the AI call, this summary is already a little old. It's saved anyway, and
+ * the finding still shows "Updating" until the next job covers the rest. Otherwise a finding that keeps
+ * getting events would never get a new summary.
+ */
+async function saveAnalysis(
+  job: AnalyzeJob,
+  version: number,
+  eventIds: string[],
+  { provider, output, rejected, raw }: Result,
+) {
   await transaction(async (client) => {
     const { rows } = await client.query<{ failed_attempts: number }>(
       `update findings
-          set analysis_status = 'ready', analyzed_version = $2, last_error = null, updated_at = now()
-        where id = $1 and evidence_version = $2 and state = 'open' and analyzed_version is distinct from $2
+          set analyzed_version = $2, updated_at = now(),
+              analysis_status = case when evidence_version = $2 then 'ready' else analysis_status end,
+              last_error = case when evidence_version = $2 then null else last_error end
+        where id = $1 and state = 'open' and coalesce(analyzed_version, 0) < $2
       returning failed_attempts`,
       [job.findingId, version],
     )
-    // New evidence arrived, or another worker finished first. A newer job covers it.
+    // Another worker already saved this version or a newer one.
     if (!rows[0]) return
 
     await client.query(
@@ -104,7 +132,7 @@ async function saveAnalysis(job: AnalyzeJob, version: number, { provider, output
       ],
     )
     await replaceOpenActions(client, job.findingId, output.actions)
-    await setEventStatus(client, job.findingId, 'ready')
+    await setEventStatus(client, job.findingId, 'ready', eventIds)
     await notifyChange(client, job)
   })
 }
@@ -166,13 +194,14 @@ async function recordFailure(
   })
 }
 
-const setEventStatus = (client: Client, findingId: string, status: 'ready' | 'failed') =>
+/** Changes all of a finding's unsettled events, or only the ones listed. */
+const setEventStatus = (client: Client, findingId: string, status: 'ready' | 'failed', eventIds?: string[]) =>
   client.query(
     `update events e set status = $2
        from finding_events fe
       where fe.finding_id = $1 and e.restaurant_id = fe.restaurant_id and e.event_id = fe.event_id
-        and e.status <> 'ready'`,
-    [findingId, status],
+        and e.status <> 'ready' and ($3::text[] is null or e.event_id = any($3))`,
+    [findingId, status, eventIds ?? null],
   )
 
 /**

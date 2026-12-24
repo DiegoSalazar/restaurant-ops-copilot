@@ -33,6 +33,11 @@ const waitForFailed = (restaurantId: string) =>
     return finding?.analysis_status === 'failed' && finding
   })
 
+const eventStatuses = async (restaurantId: string) =>
+  (await pool.query('select status from events where restaurant_id = $1 order by event_id', [restaurantId])).rows.map(
+    (row) => row.status,
+  )
+
 const deadLetters = async (findingId: string) =>
   (await pool.query(`select 1 from pgboss.job where name = 'dead-letter' and data->>'findingId' = $1`, [findingId]))
     .rowCount
@@ -111,13 +116,18 @@ describe('when the AI misbehaves', () => {
     expect(calls).toBe(1)
   })
 
-  it('discards an answer about old evidence when a new event arrives during the call', async () => {
-    let release!: () => void
-    const held = new Promise<void>((resolve) => (release = resolve))
-    behavior = async (call, input, signal) => {
-      if (call === 1) await held
+  it('saves an answer about slightly old evidence, but keeps the finding updating', async () => {
+    let held: Promise<void>
+    const holdNextCall = () => {
+      let release!: () => void
+      held = new Promise((resolve) => (release = resolve))
+      return release
+    }
+    behavior = async (_call, input, signal) => {
+      await held
       return fakeProvider.writeAnalysis(input, signal)
     }
+    const release = holdNextCall()
     const restaurantId = await newRestaurant()
     const [delay, complaint] = sampleFor(restaurantId)
     await send(boss, restaurantId, delay)
@@ -125,11 +135,21 @@ describe('when the AI misbehaves', () => {
 
     await send(boss, restaurantId, complaint)
     await waitForGrouped(restaurantId, 'evt_1002')
+    const second = holdNextCall()
     release()
 
+    // Only the event that the first summary covers is done. The other one waits for the second.
+    const [outdated] = await waitFor('the first summary', async () => {
+      const found = await openFindings(restaurantId)
+      return found[0]?.analyzed_version === 1 && found
+    })
+    expect(outdated).toMatchObject({ evidence_version: 2, analysis_status: 'analyzing', ready_analyses: 1 })
+    expect(await getFinding(restaurantId, outdated.id)).toMatchObject({ processing: 'updating' })
+    expect(await eventStatuses(restaurantId)).toEqual(['ready', 'processing'])
+    second()
+
     const [finding] = await waitForSettled(restaurantId)
-    expect(finding).toMatchObject({ event_ids: ['evt_1001', 'evt_1002'], evidence_version: 2, ready_analyses: 1 })
-    const { rows } = await pool.query('select evidence_version from analyses where finding_id = $1', [finding.id])
-    expect(rows).toEqual([{ evidence_version: 2 }])
+    expect(finding).toMatchObject({ event_ids: ['evt_1001', 'evt_1002'], evidence_version: 2, ready_analyses: 2 })
+    expect(await eventStatuses(restaurantId)).toEqual(['ready', 'ready'])
   })
 })
